@@ -1,0 +1,1 @@
+export default function ReadinessCard({readiness}){return <article className="stat-card"><span>CAREER READINESS</span><strong>{Math.round(readiness?.score||0)}<small>%</small></strong><p>{String(readiness?.status||"Choose a career target").replaceAll("_"," ")}</p></article>}

@@ -1,0 +1,1 @@
+export default function CareerRequirements({requirements=[]}){return <ul className="list">{requirements.map(row=><li className="list-row" key={row.skill_id||row.id}><span>{row.skill_name||row.name}</span><span>{Math.round((row.target_proficiency??row.importance??0)*100)}%</span></li>)}</ul>}

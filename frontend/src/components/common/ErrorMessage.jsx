@@ -1,0 +1,1 @@
+export default function ErrorMessage({children,onClose}){if(!children)return null;return <div className="banner error-banner" role="alert">{children}{onClose&&<button aria-label="Dismiss error" onClick={onClose}>×</button>}</div>}

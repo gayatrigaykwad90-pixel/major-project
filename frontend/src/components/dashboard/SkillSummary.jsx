@@ -1,0 +1,1 @@
+export default function SkillSummary({skills=[]}){return <section className="panel"><h2>Your skill evidence</h2>{skills.length?<ul className="list">{skills.map(s=><li className="list-row" key={s.skill_id}><b>{s.skill_name}</b><span>{Math.round(s.proficiency||0)}%</span></li>)}</ul>:<p className="empty">Add evidence to see your skills.</p>}</section>}

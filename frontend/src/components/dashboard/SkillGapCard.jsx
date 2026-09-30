@@ -1,0 +1,1 @@
+export default function SkillGapCard({gaps=[]}){return <section className="panel"><h2>Skills to build</h2>{gaps.length?<ul className="list">{gaps.map(g=><li className="list-row" key={g.skill_id}><b>{g.skill_name}</b><span>{g.bucket||"gap"}</span></li>)}</ul>:<p className="empty">No skill gaps to show.</p>}</section>}

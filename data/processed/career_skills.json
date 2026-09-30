@@ -1,0 +1,176 @@
+[
+  {
+    "career_id": 1,
+    "importance": 0.9,
+    "skill_id": 1,
+    "target_proficiency": 0.9
+  },
+  {
+    "career_id": 1,
+    "importance": 0.8,
+    "skill_id": 13,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 1,
+    "importance": 0.8,
+    "skill_id": 34,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 1,
+    "importance": 0.8,
+    "skill_id": 14,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 1,
+    "importance": 0.6,
+    "skill_id": 40,
+    "target_proficiency": 0.6
+  },
+  {
+    "career_id": 1,
+    "importance": 0.7,
+    "skill_id": 46,
+    "target_proficiency": 0.7
+  },
+  {
+    "career_id": 2,
+    "importance": 0.9,
+    "skill_id": 3,
+    "target_proficiency": 0.9
+  },
+  {
+    "career_id": 2,
+    "importance": 0.8,
+    "skill_id": 4,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 2,
+    "importance": 0.9,
+    "skill_id": 11,
+    "target_proficiency": 0.9
+  },
+  {
+    "career_id": 2,
+    "importance": 0.8,
+    "skill_id": 9,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 2,
+    "importance": 0.8,
+    "skill_id": 10,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 2,
+    "importance": 0.6,
+    "skill_id": 47,
+    "target_proficiency": 0.6
+  },
+  {
+    "career_id": 3,
+    "importance": 0.9,
+    "skill_id": 6,
+    "target_proficiency": 0.9
+  },
+  {
+    "career_id": 3,
+    "importance": 0.8,
+    "skill_id": 19,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 3,
+    "importance": 0.8,
+    "skill_id": 25,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 3,
+    "importance": 0.8,
+    "skill_id": 22,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 3,
+    "importance": 0.6,
+    "skill_id": 23,
+    "target_proficiency": 0.6
+  },
+  {
+    "career_id": 4,
+    "importance": 0.9,
+    "skill_id": 1,
+    "target_proficiency": 0.9
+  },
+  {
+    "career_id": 4,
+    "importance": 0.9,
+    "skill_id": 26,
+    "target_proficiency": 0.9
+  },
+  {
+    "career_id": 4,
+    "importance": 0.7,
+    "skill_id": 30,
+    "target_proficiency": 0.7
+  },
+  {
+    "career_id": 4,
+    "importance": 0.6,
+    "skill_id": 27,
+    "target_proficiency": 0.6
+  },
+  {
+    "career_id": 4,
+    "importance": 0.7,
+    "skill_id": 33,
+    "target_proficiency": 0.7
+  },
+  {
+    "career_id": 4,
+    "importance": 0.6,
+    "skill_id": 40,
+    "target_proficiency": 0.6
+  },
+  {
+    "career_id": 5,
+    "importance": 0.9,
+    "skill_id": 44,
+    "target_proficiency": 0.9
+  },
+  {
+    "career_id": 5,
+    "importance": 0.9,
+    "skill_id": 40,
+    "target_proficiency": 0.9
+  },
+  {
+    "career_id": 5,
+    "importance": 0.8,
+    "skill_id": 41,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 5,
+    "importance": 0.8,
+    "skill_id": 42,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 5,
+    "importance": 0.8,
+    "skill_id": 43,
+    "target_proficiency": 0.8
+  },
+  {
+    "career_id": 5,
+    "importance": 0.7,
+    "skill_id": 45,
+    "target_proficiency": 0.7
+  }
+]

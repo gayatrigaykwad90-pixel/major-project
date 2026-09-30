@@ -1,0 +1,27 @@
+[
+  {
+    "description": "Starter Backend Engineer profile",
+    "id": 1,
+    "name": "Backend Engineer"
+  },
+  {
+    "description": "Starter Frontend Engineer profile",
+    "id": 2,
+    "name": "Frontend Engineer"
+  },
+  {
+    "description": "Starter Data Analyst profile",
+    "id": 3,
+    "name": "Data Analyst"
+  },
+  {
+    "description": "Starter Machine Learning Engineer profile",
+    "id": 4,
+    "name": "Machine Learning Engineer"
+  },
+  {
+    "description": "Starter DevOps Engineer profile",
+    "id": 5,
+    "name": "DevOps Engineer"
+  }
+]

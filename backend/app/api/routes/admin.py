@@ -1,0 +1,62 @@
+from sqlalchemy import case, func, select
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.dependencies import require_role
+from app.models.career import CareerRole, CareerSkill
+from app.models.skill import Skill
+from app.models.student import StudentProfile
+from app.models.student_skill import StudentSkill
+from app.models.user import User
+
+router = APIRouter(prefix="/admin/analytics", tags=["admin-analytics"])
+
+
+def _readiness_component(target, proficiency):
+    ratio = func.coalesce(proficiency, 0.0) / 100.0 / func.nullif(target, 0.0)
+    return case((target <= 0, 1.0), (ratio >= 1.0, 1.0), else_=ratio)
+
+
+@router.get("/careers")
+def career_analytics(db: Session = Depends(get_db), _admin: User = Depends(require_role("placement_admin"))):
+    component = _readiness_component(CareerSkill.target_proficiency, StudentSkill.proficiency)
+    readiness_query = (select(CareerRole.id, CareerRole.name,
+                              func.count(func.distinct(StudentProfile.id)).label("student_count"),
+                              (100.0 * func.sum(CareerSkill.importance * component) /
+                               func.nullif(func.sum(CareerSkill.importance), 0)).label("average_readiness"))
+                       .outerjoin(StudentProfile, StudentProfile.target_career_id == CareerRole.id)
+                       .outerjoin(CareerSkill, CareerSkill.career_id == CareerRole.id)
+                       .outerjoin(StudentSkill, (StudentSkill.student_id == StudentProfile.id) &
+                                  (StudentSkill.skill_id == CareerSkill.skill_id))
+                       .group_by(CareerRole.id, CareerRole.name).order_by(CareerRole.name))
+    results = db.execute(readiness_query).all()
+    missing_count = func.count(StudentProfile.id)
+    missing_query = (select(StudentProfile.target_career_id.label("career_id"), Skill.name.label("skill_name"),
+                            missing_count.label("student_count"))
+                     .join(CareerSkill, CareerSkill.career_id == StudentProfile.target_career_id)
+                     .join(Skill, Skill.id == CareerSkill.skill_id)
+                     .outerjoin(StudentSkill, (StudentSkill.student_id == StudentProfile.id) &
+                                (StudentSkill.skill_id == Skill.id))
+                     .where((func.coalesce(StudentSkill.proficiency, 0.0) / 100.0) < CareerSkill.target_proficiency)
+                     .group_by(StudentProfile.target_career_id, Skill.id, Skill.name))
+    missing = {}
+    for career_id, skill_name, student_count in db.execute(missing_query):
+        missing.setdefault(career_id, []).append({"skill_name": skill_name, "student_count": student_count})
+    for skills in missing.values():
+        skills.sort(key=lambda item: (-item["student_count"], item["skill_name"].casefold()))
+    return [{"career_id": career_id, "career_name": name, "target_student_count": count,
+             "average_readiness": round(float(readiness or 0.0), 2),
+             "common_missing_skills": missing.get(career_id, [])[:5]}
+            for career_id, name, count, readiness in results]
+
+
+@router.get("/overview")
+def analytics_overview(db: Session = Depends(get_db), _admin: User = Depends(require_role("placement_admin"))):
+    total_students = db.scalar(select(func.count(StudentProfile.id))) or 0
+    distribution_query = (select(CareerRole.name.label("career_name"), func.count(StudentProfile.id).label("student_count"))
+                          .outerjoin(StudentProfile, StudentProfile.target_career_id == CareerRole.id)
+                          .group_by(CareerRole.id, CareerRole.name).order_by(CareerRole.name))
+    return {"total_students": total_students,
+            "career_distribution": [{"career_name": name, "student_count": count}
+                                    for name, count in db.execute(distribution_query)]}

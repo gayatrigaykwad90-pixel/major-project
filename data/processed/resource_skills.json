@@ -1,0 +1,50 @@
+[
+  {
+    "resource_id": 1,
+    "skill_id": 1
+  },
+  {
+    "resource_id": 1,
+    "skill_id": 17
+  },
+  {
+    "resource_id": 1,
+    "skill_id": 18
+  },
+  {
+    "resource_id": 1,
+    "skill_id": 8
+  },
+  {
+    "resource_id": 2,
+    "skill_id": 13
+  },
+  {
+    "resource_id": 2,
+    "skill_id": 14
+  },
+  {
+    "resource_id": 2,
+    "skill_id": 34
+  },
+  {
+    "resource_id": 2,
+    "skill_id": 16
+  },
+  {
+    "resource_id": 3,
+    "skill_id": 6
+  },
+  {
+    "resource_id": 3,
+    "skill_id": 19
+  },
+  {
+    "resource_id": 3,
+    "skill_id": 25
+  },
+  {
+    "resource_id": 3,
+    "skill_id": 22
+  }
+]

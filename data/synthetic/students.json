@@ -1,0 +1,26 @@
+[
+  {
+    "degree": "B.Tech Computer Science",
+    "full_name": "Rahul Sharma",
+    "graduation_year": 2027,
+    "skills": [
+      {
+        "confidence": 80.0,
+        "freshness": 1.0,
+        "proficiency": 100.0,
+        "skill_id": 1,
+        "status": "evidence_supported"
+      },
+      {
+        "confidence": 35.0,
+        "freshness": 1.0,
+        "proficiency": 40.0,
+        "skill_id": 25,
+        "status": "evidence_supported"
+      }
+    ],
+    "student_id": 1,
+    "target_career_id": null,
+    "university": "Demo University"
+  }
+]

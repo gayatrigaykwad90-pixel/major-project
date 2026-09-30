@@ -1,0 +1,1 @@
+export default function RecommendationCard({recommendation,onStart}){return <article className="resource-row"><div><b>{recommendation.title}</b><small>{recommendation.resource_type||"Learning resource"}</small><p>{recommendation.description}</p></div>{onStart&&<button className="secondary" onClick={()=>onStart(recommendation.id)}>Track progress</button>}</article>}

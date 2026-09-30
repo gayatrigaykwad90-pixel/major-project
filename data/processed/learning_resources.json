@@ -1,0 +1,23 @@
+[
+  {
+    "description": "Recommended course covering Python, Data Structures, Algorithms, Git",
+    "id": 1,
+    "resource_type": "course",
+    "title": "Python Foundations",
+    "url": null
+  },
+  {
+    "description": "Recommended course covering FastAPI, REST APIs, PostgreSQL, Authentication",
+    "id": 2,
+    "resource_type": "course",
+    "title": "Web APIs with FastAPI",
+    "url": null
+  },
+  {
+    "description": "Recommended course covering SQL, Pandas, Statistics, Data Visualization",
+    "id": 3,
+    "resource_type": "course",
+    "title": "Applied Data Analysis",
+    "url": null
+  }
+]

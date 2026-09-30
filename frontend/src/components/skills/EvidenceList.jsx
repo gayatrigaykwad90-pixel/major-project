@@ -1,0 +1,1 @@
+export default function EvidenceList({evidence=[]}){return <ul className="list">{evidence.map((e,i)=><li className="list-row" key={e.id||i}><span>{e.description||e.source||e.evidence_type||"Evidence"}</span><small>{e.created_at?new Date(e.created_at).toLocaleDateString():""}</small></li>)}</ul>}

@@ -1,0 +1,1 @@
+import LearningStep from "./LearningStep";export default function LearningPath({steps=[]}){return steps.length?<ol className="path-list">{steps.map((s,i)=><LearningStep key={s.skill_id||i} step={s} index={i}/>)}</ol>:<p className="empty">No learning path yet. Choose a target career first.</p>}

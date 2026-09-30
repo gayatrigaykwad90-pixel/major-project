@@ -1,0 +1,1 @@
+export default function SkillCard({skill,onClick}){return <article className="list-row" onClick={onClick}><div><b>{skill.skill_name}</b><small>{skill.status||"Skill evidence"}</small></div><span>{Math.round(skill.proficiency||0)}%</span></article>}

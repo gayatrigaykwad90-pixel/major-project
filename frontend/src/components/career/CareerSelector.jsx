@@ -1,0 +1,1 @@
+import CareerCard from "./CareerCard";export default function CareerSelector({careers=[],selectedId,onSelect}){if(!careers.length)return <p className="empty">No careers are available.</p>;return <div className="career-grid">{careers.map(c=><CareerCard key={c.id} career={c} selected={Number(selectedId)===Number(c.id)} onSelect={onSelect}/>)}</div>}

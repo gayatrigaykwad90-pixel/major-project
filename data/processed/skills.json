@@ -1,0 +1,372 @@
+[
+  {
+    "aliases": [
+      "Python 3"
+    ],
+    "category": "Programming",
+    "id": 1,
+    "name": "Python"
+  },
+  {
+    "aliases": [],
+    "category": "Programming",
+    "id": 2,
+    "name": "Java"
+  },
+  {
+    "aliases": [
+      "JS",
+      "ECMAScript"
+    ],
+    "category": "Programming",
+    "id": 3,
+    "name": "JavaScript"
+  },
+  {
+    "aliases": [
+      "TS"
+    ],
+    "category": "Programming",
+    "id": 4,
+    "name": "TypeScript"
+  },
+  {
+    "aliases": [],
+    "category": "Programming",
+    "id": 5,
+    "name": "C++"
+  },
+  {
+    "aliases": [
+      "Structured Query Language"
+    ],
+    "category": "Programming",
+    "id": 6,
+    "name": "SQL"
+  },
+  {
+    "aliases": [],
+    "category": "Programming",
+    "id": 7,
+    "name": "Bash"
+  },
+  {
+    "aliases": [],
+    "category": "Programming",
+    "id": 8,
+    "name": "Git"
+  },
+  {
+    "aliases": [],
+    "category": "Web Development",
+    "id": 9,
+    "name": "HTML"
+  },
+  {
+    "aliases": [],
+    "category": "Web Development",
+    "id": 10,
+    "name": "CSS"
+  },
+  {
+    "aliases": [],
+    "category": "Web Development",
+    "id": 11,
+    "name": "React"
+  },
+  {
+    "aliases": [],
+    "category": "Web Development",
+    "id": 12,
+    "name": "Node.js"
+  },
+  {
+    "aliases": [],
+    "category": "Web Development",
+    "id": 13,
+    "name": "FastAPI"
+  },
+  {
+    "aliases": [
+      "REST",
+      "RESTful API"
+    ],
+    "category": "Web Development",
+    "id": 14,
+    "name": "REST APIs"
+  },
+  {
+    "aliases": [],
+    "category": "Web Development",
+    "id": 15,
+    "name": "GraphQL"
+  },
+  {
+    "aliases": [],
+    "category": "Web Development",
+    "id": 16,
+    "name": "Authentication"
+  },
+  {
+    "aliases": [],
+    "category": "Data",
+    "id": 17,
+    "name": "Data Structures"
+  },
+  {
+    "aliases": [],
+    "category": "Data",
+    "id": 18,
+    "name": "Algorithms"
+  },
+  {
+    "aliases": [],
+    "category": "Data",
+    "id": 19,
+    "name": "Pandas"
+  },
+  {
+    "aliases": [],
+    "category": "Data",
+    "id": 20,
+    "name": "NumPy"
+  },
+  {
+    "aliases": [
+      "MS Excel",
+      "Microsoft Excel"
+    ],
+    "category": "Data",
+    "id": 21,
+    "name": "Excel"
+  },
+  {
+    "aliases": [
+      "data viz"
+    ],
+    "category": "Data",
+    "id": 22,
+    "name": "Data Visualization"
+  },
+  {
+    "aliases": [],
+    "category": "Data",
+    "id": 23,
+    "name": "ETL"
+  },
+  {
+    "aliases": [],
+    "category": "Data",
+    "id": 24,
+    "name": "Data Modeling"
+  },
+  {
+    "aliases": [
+      "statistical analysis"
+    ],
+    "category": "Data",
+    "id": 25,
+    "name": "Statistics"
+  },
+  {
+    "aliases": [
+      "ML"
+    ],
+    "category": "Machine Learning",
+    "id": 26,
+    "name": "Machine Learning"
+  },
+  {
+    "aliases": [
+      "DL"
+    ],
+    "category": "Machine Learning",
+    "id": 27,
+    "name": "Deep Learning"
+  },
+  {
+    "aliases": [
+      "Natural Language Processing"
+    ],
+    "category": "Machine Learning",
+    "id": 28,
+    "name": "NLP"
+  },
+  {
+    "aliases": [],
+    "category": "Machine Learning",
+    "id": 29,
+    "name": "Computer Vision"
+  },
+  {
+    "aliases": [],
+    "category": "Machine Learning",
+    "id": 30,
+    "name": "Scikit-learn"
+  },
+  {
+    "aliases": [],
+    "category": "Machine Learning",
+    "id": 31,
+    "name": "TensorFlow"
+  },
+  {
+    "aliases": [],
+    "category": "Machine Learning",
+    "id": 32,
+    "name": "PyTorch"
+  },
+  {
+    "aliases": [],
+    "category": "Machine Learning",
+    "id": 33,
+    "name": "MLOps"
+  },
+  {
+    "aliases": [
+      "Postgres"
+    ],
+    "category": "Databases",
+    "id": 34,
+    "name": "PostgreSQL"
+  },
+  {
+    "aliases": [],
+    "category": "Databases",
+    "id": 35,
+    "name": "MySQL"
+  },
+  {
+    "aliases": [],
+    "category": "Databases",
+    "id": 36,
+    "name": "MongoDB"
+  },
+  {
+    "aliases": [],
+    "category": "Databases",
+    "id": 37,
+    "name": "Redis"
+  },
+  {
+    "aliases": [
+      "graph database"
+    ],
+    "category": "Databases",
+    "id": 38,
+    "name": "Neo4j"
+  },
+  {
+    "aliases": [],
+    "category": "Databases",
+    "id": 39,
+    "name": "Database Design"
+  },
+  {
+    "aliases": [],
+    "category": "Cloud & DevOps",
+    "id": 40,
+    "name": "Docker"
+  },
+  {
+    "aliases": [],
+    "category": "Cloud & DevOps",
+    "id": 41,
+    "name": "Kubernetes"
+  },
+  {
+    "aliases": [],
+    "category": "Cloud & DevOps",
+    "id": 42,
+    "name": "AWS"
+  },
+  {
+    "aliases": [
+      "continuous integration",
+      "continuous delivery"
+    ],
+    "category": "Cloud & DevOps",
+    "id": 43,
+    "name": "CI/CD"
+  },
+  {
+    "aliases": [],
+    "category": "Cloud & DevOps",
+    "id": 44,
+    "name": "Linux"
+  },
+  {
+    "aliases": [],
+    "category": "Cloud & DevOps",
+    "id": 45,
+    "name": "Terraform"
+  },
+  {
+    "aliases": [],
+    "category": "Software Engineering",
+    "id": 46,
+    "name": "System Design"
+  },
+  {
+    "aliases": [],
+    "category": "Software Engineering",
+    "id": 47,
+    "name": "Testing"
+  },
+  {
+    "aliases": [
+      "OOP"
+    ],
+    "category": "Software Engineering",
+    "id": 48,
+    "name": "Object-Oriented Programming"
+  },
+  {
+    "aliases": [],
+    "category": "Software Engineering",
+    "id": 49,
+    "name": "Design Patterns"
+  },
+  {
+    "aliases": [],
+    "category": "Software Engineering",
+    "id": 50,
+    "name": "Agile"
+  },
+  {
+    "aliases": [],
+    "category": "Software Engineering",
+    "id": 51,
+    "name": "Debugging"
+  },
+  {
+    "aliases": [],
+    "category": "Security",
+    "id": 52,
+    "name": "Cybersecurity"
+  },
+  {
+    "aliases": [],
+    "category": "Security",
+    "id": 53,
+    "name": "Network Security"
+  },
+  {
+    "aliases": [],
+    "category": "Security",
+    "id": 54,
+    "name": "Cryptography"
+  },
+  {
+    "aliases": [],
+    "category": "Security",
+    "id": 55,
+    "name": "OWASP"
+  },
+  {
+    "aliases": [],
+    "category": "Security",
+    "id": 56,
+    "name": "Incident Response"
+  }
+]

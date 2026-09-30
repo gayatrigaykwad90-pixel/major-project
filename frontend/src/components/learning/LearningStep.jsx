@@ -1,0 +1,1 @@
+export default function LearningStep({step,index=0}){return <li className="list-row"><span className="step-index">{String(index+1).padStart(2,"0")}</span><div><b>{step.skill_name}</b><small>{step.bucket} · {Math.round((step.proficiency||0)*100)}% → {Math.round((step.target_proficiency||0)*100)}%</small></div><span className="tag">Priority {step.priority}</span></li>}

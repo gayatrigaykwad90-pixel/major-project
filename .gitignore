@@ -1,0 +1,42 @@
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Local development database and uploaded documents (created by alembic/seed/uploads)
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+backend/uploads/
+uploads/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# Private credentials and local machine files
+*.pem
+*.key
+*.p12
+*.pfx
+.DS_Store
+Thumbs.db
+
+# Local editor/agent configuration and temporary smoke test
+.clinerules/
+frontend/src/__smoke_entry.jsx
+
