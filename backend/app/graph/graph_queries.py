@@ -1,4 +1,4 @@
-from app.graph.neo4j_client import GraphUnavailable, run
+from app.graph.neo4j_client import run
 
 MISSING_PREREQUISITES = """
 MATCH (target:Skill {id: $target_skill_id})

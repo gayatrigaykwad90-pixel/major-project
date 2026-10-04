@@ -5,7 +5,13 @@ from app.database import get_db
 from app.dependencies import require_role
 from app.models.user import User
 from app.schemas.teacher import TeacherNoteCreate, TeacherNoteResponse
-from app.services.teacher_service import create_note, list_notes, list_students, student_detail
+from app.services.teacher_service import (
+    create_note,
+    list_classrooms,
+    list_notes,
+    list_students,
+    student_detail,
+)
 
 router = APIRouter(prefix="/teacher", tags=["teacher"])
 
@@ -13,6 +19,12 @@ router = APIRouter(prefix="/teacher", tags=["teacher"])
 @router.get("/students")
 def teacher_students(db: Session = Depends(get_db), teacher: User = Depends(require_role("teacher"))):
     return list_students(db, teacher.id)
+
+
+@router.get("/classrooms")
+def teacher_classrooms(db: Session = Depends(get_db), teacher: User = Depends(require_role("teacher"))):
+    """Classrooms assigned to this teacher; identity and scope come from the session."""
+    return list_classrooms(db, teacher.id)
 
 
 @router.get("/students/{student_id}")

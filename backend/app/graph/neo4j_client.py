@@ -2,6 +2,7 @@ import logging
 from contextlib import contextmanager
 
 from neo4j import GraphDatabase
+
 from app.config import settings
 
 logger = logging.getLogger(__name__)

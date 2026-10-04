@@ -1,7 +1,11 @@
 from datetime import datetime
+
 from sqlalchemy import DateTime, Float, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.database import Base
+
+
 class CareerRole(Base):
     __tablename__ = "career_roles"
     id: Mapped[int] = mapped_column(primary_key=True)

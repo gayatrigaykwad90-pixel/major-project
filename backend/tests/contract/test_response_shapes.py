@@ -140,10 +140,12 @@ def test_what_if_simulation_reports_the_delta(client, targeted_student, referenc
     _items_are_subsets(body["gaps"], GAP_ITEM_KEYS)
 
 
-def test_admin_analytics_shape(client, admin, targeted_student) -> None:
+def test_admin_analytics_shape(client, admin, teacher, targeted_student) -> None:
     overview = client.get("/api/admin/analytics/overview", headers=admin["headers"]).json()
-    assert _keys(overview) == {"total_students", "career_distribution"}
+    assert _keys(overview) == {"total_students", "total_teachers", "total_classrooms", "career_distribution"}
     assert overview["total_students"] >= 1
+    assert overview["total_teachers"] >= 1  # the teacher fixture is an account with the teacher role
+    assert overview["total_classrooms"] >= 0
     _items_are_subsets(overview["career_distribution"], {"career_name", "student_count"})
 
     careers = client.get("/api/admin/analytics/careers", headers=admin["headers"]).json()
@@ -152,6 +154,35 @@ def test_admin_analytics_shape(client, admin, targeted_student) -> None:
     for career in careers:
         for skill in career["common_missing_skills"]:
             assert {"skill_name", "student_count"} <= _keys(skill)
+
+
+def test_admin_classroom_stats_stay_aggregate(client, admin, teacher, student) -> None:
+    """Admin rows carry class sizes only — never student or user identifiers (access-control.md)."""
+    from uuid import uuid4
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models.classroom import Classroom
+    from app.models.student import StudentProfile
+    from app.models.user import User
+
+    with SessionLocal() as db:
+        owner = db.scalar(select(User).where(User.email == teacher["email"]))
+        profile = db.scalar(select(StudentProfile).join(User, User.id == StudentProfile.user_id)
+                            .where(User.email == student["email"]))
+        room = Classroom(name=f"Contract Class {uuid4().hex[:6]}", teacher_user_id=owner.id)
+        db.add(room)
+        db.flush()
+        profile.classroom_id = room.id
+        db.commit()
+
+    rows = client.get("/api/admin/analytics/classrooms", headers=admin["headers"]).json()
+    assert isinstance(rows, list)
+    _items_are_subsets(rows, {"classroom_id", "name", "student_count"})
+    for row in rows:
+        assert _keys(row) == {"classroom_id", "name", "student_count"}, (
+            "admin classroom stats must stay aggregate — no student or user fields")
 
 
 def test_teacher_roster_is_empty_without_a_classroom(client, teacher) -> None:

@@ -79,3 +79,65 @@ This log records implementation choices for the end-to-end completion pass.
 - Docker and Neo4j remain unavailable in this environment, so Compose startup and the graph projection
   were not executed here.
 
+## 2026-10-04 — role dashboards, verification, and demo seed
+
+- **Admin scope stays aggregate/department-level.** The admin dashboard renders organisation
+  totals (students, teachers, classrooms, career fields) and class sizes from
+  `GET /admin/analytics/overview` and `GET /admin/analytics/classrooms`. It was deliberately not
+  turned into a personalized or student-identifying view: the access-control contract keeps admin
+  responses free of student names and individual evidence.
+- **Frontend role allowlisting is a UX/navigation guard only.** `App.jsx` maps each role to its own
+  sections, nav items, home section, and footer links (`SECTIONS_FOR_ROLE`, `NAV_FOR_ROLE`,
+  `HOME_FOR_ROLE`, and the `go()` allowlist). These guards only stop accidental navigation; every
+  protected request is re-authorized by the backend, which is the actual boundary.
+- **Backend authorization re-authorizes every protected request.** `require_role()` depends on
+  `get_current_user` for each request and reads the persisted account role, so a token minted before
+  a role change (or a forged token with a `role` claim) cannot grant access. Cross-role calls return
+  403 and unauthenticated calls return 401, as verified live below.
+- **`GET /auth/me` reads the role from `users.role`.** The endpoint returns `id`, `email`,
+  `full_name`, and the database role — never the JWT claim — and the TopNav shows `full_name` for
+  all three roles (students previously displayed `profile.degree` in the nav; the real name from
+  `/auth/me` is now used, per the acceptance criteria).
+- **The seed provisions demo data for every role.** `python -m scripts.seed_database` now
+  idempotently creates `rahul@example.com` (student), `teacher@example.com` (teacher),
+  `admin@example.com` (`placement_admin`), a `Demo Classroom` assigned via
+  `classrooms.teacher_user_id`, and Rahul's enrollment through `student_profiles.classroom_id` —
+  the same tables and relationships the README's operator workflow documents. Re-running never
+  duplicates users, classrooms, enrollments, or teacher assignments. No frontend-only or hardcoded
+  demo data was introduced.
+- **Footer links degrade to static text outside the role's scope.** `Footer`'s `allowLink` prop
+  renders out-of-role destinations as plain text instead of dead buttons, for staff roles only.
+
+## Verification notes for the role dashboard pass
+
+- Backend suite before this work: **45 passed**. Final suite: **46 passed**
+  (`python -m pytest`), including a new `tests/integration/test_seed_database.py` that proves the
+  seed provisions all three roles, enrolls Rahul, and is idempotent. No existing test was removed
+  or weakened.
+- `npm run build` passed (49 modules, no warnings).
+- **Browser verification completed** in real Firefox (headless, driven through geckodriver's
+  WebDriver API with an ad-hoc harness kept outside the repository): **43/43 checks passed** across
+  all three roles — sign-in for each seeded account, TopNav names matching in-page
+  `GET /auth/me` (`Rahul Sharma`, `Priya Menon`, `Suresh Rao`), role-correct nav sets
+  (student 5 items, teacher Dashboard+Students, admin Dashboard+Analytics), workspace eyebrows,
+  backend-sourced dashboard data (Python/Statistics skills; Demo Classroom + "1 student";
+  Students 2 / Teachers 1 / Classrooms 1 / Career fields 5), student blocked from staff nav and
+  from teacher/admin endpoints (403) inside the browser, footer active-vs-static behavior per
+  role, staff Refresh settling back to "API connected" with no error banner, and admin views
+  containing no student names. Screenshots: `/tmp/edugraph_{student_dashboard,teacher_dashboard,
+  teacher_students,admin_dashboard,admin_analytics}.png`.
+- **Live API smoke tests passed** with real tokens from the running uvicorn server: `/auth/me`
+  returns the correct identity + DB role for all three accounts; `GET /teacher/classrooms`
+  returns `Demo Classroom` with `student_count: 1`; `GET /teacher/students` returns Rahul;
+  `GET /admin/analytics/classrooms` returns class sizes without names;
+  `GET /admin/analytics/overview` returns `total_students`, `total_teachers`, `total_classrooms`,
+  `career_distribution` — exactly the keys the frontend consumes. Cross-role requests returned
+  403, missing/garbage tokens 401.
+- **Limitations / NOT VERIFIED:** Docker/Compose startup and the Neo4j graph projection were not
+  executed (unavailable in this environment; seed runs log "Student graph sync skipped"). There is
+  still no admin UI for provisioning roles/classrooms — the seed script and operator/SQL workflow
+  remain the intended mechanism. The browser harness lives in `/tmp` and is not part of the
+  repository. The Refresh button's transient "Updating…" frame was not captured (the refetch
+  resolves too fast), but the settled state was verified for both staff roles.
+
+

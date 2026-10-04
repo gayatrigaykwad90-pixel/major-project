@@ -1,18 +1,27 @@
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
+
 from app.database import get_db
 from app.dependencies import require_role
-from app.models.user import User
 from app.models.certification import Certification
 from app.models.education import Education
 from app.models.internship import Internship
 from app.models.project import Project
+from app.models.user import User
 from app.schemas.student import (
-    CertificationCreate, CertificationRead, EducationCreate, EducationRead,
-    InternshipCreate, InternshipRead, ProfileResponse, ProfileUpdate,
-    ProjectCreate, ProjectRead,
+    CertificationCreate,
+    CertificationRead,
+    EducationCreate,
+    EducationRead,
+    InternshipCreate,
+    InternshipRead,
+    ProfileResponse,
+    ProfileUpdate,
+    ProjectCreate,
+    ProjectRead,
 )
 from app.services import profile_service
+
 router = APIRouter(prefix="/profile", tags=["profile"])
 @router.get("/ping")
 def ping(user: User = Depends(require_role("student"))):
@@ -43,7 +52,8 @@ def update_education(resource_id: int, payload: EducationCreate, db: Session = D
     return profile_service.update_owned_resource(db, Education, profile_service.get_profile(db, user.id), resource_id, payload.model_dump())
 @router.delete("/education/{resource_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_education(resource_id: int, db: Session = Depends(get_db), user: User = Depends(require_role("student"))):
-    profile_service.delete_owned_resource(db, Education, profile_service.get_profile(db, user.id), resource_id); return Response(status_code=204)
+    profile_service.delete_owned_resource(db, Education, profile_service.get_profile(db, user.id), resource_id)
+    return Response(status_code=204)
 
 @router.get("/projects", response_model=list[ProjectRead])
 def list_projects(db: Session = Depends(get_db), user: User = Depends(require_role("student"))):
@@ -56,7 +66,8 @@ def update_project(resource_id: int, payload: ProjectCreate, db: Session = Depen
     return profile_service.update_owned_resource(db, Project, profile_service.get_profile(db, user.id), resource_id, payload.model_dump())
 @router.delete("/projects/{resource_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(resource_id: int, db: Session = Depends(get_db), user: User = Depends(require_role("student"))):
-    profile_service.delete_owned_resource(db, Project, profile_service.get_profile(db, user.id), resource_id); return Response(status_code=204)
+    profile_service.delete_owned_resource(db, Project, profile_service.get_profile(db, user.id), resource_id)
+    return Response(status_code=204)
 
 @router.get("/certifications", response_model=list[CertificationRead])
 def list_certifications(db: Session = Depends(get_db), user: User = Depends(require_role("student"))):
@@ -69,7 +80,8 @@ def update_certification(resource_id: int, payload: CertificationCreate, db: Ses
     return profile_service.update_owned_resource(db, Certification, profile_service.get_profile(db, user.id), resource_id, payload.model_dump())
 @router.delete("/certifications/{resource_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_certification(resource_id: int, db: Session = Depends(get_db), user: User = Depends(require_role("student"))):
-    profile_service.delete_owned_resource(db, Certification, profile_service.get_profile(db, user.id), resource_id); return Response(status_code=204)
+    profile_service.delete_owned_resource(db, Certification, profile_service.get_profile(db, user.id), resource_id)
+    return Response(status_code=204)
 
 @router.get("/internships", response_model=list[InternshipRead])
 def list_internships(db: Session = Depends(get_db), user: User = Depends(require_role("student"))):
@@ -82,4 +94,5 @@ def update_internship(resource_id: int, payload: InternshipCreate, db: Session =
     return profile_service.update_owned_resource(db, Internship, profile_service.get_profile(db, user.id), resource_id, payload.model_dump())
 @router.delete("/internships/{resource_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_internship(resource_id: int, db: Session = Depends(get_db), user: User = Depends(require_role("student"))):
-    profile_service.delete_owned_resource(db, Internship, profile_service.get_profile(db, user.id), resource_id); return Response(status_code=204)
+    profile_service.delete_owned_resource(db, Internship, profile_service.get_profile(db, user.id), resource_id)
+    return Response(status_code=204)

@@ -1,7 +1,11 @@
 from datetime import datetime
+
 from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.database import Base
+
+
 class CurriculumSubject(Base):
     __tablename__ = "curriculum_subjects"
     id: Mapped[int] = mapped_column(primary_key=True)

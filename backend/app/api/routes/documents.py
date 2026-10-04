@@ -1,11 +1,13 @@
 from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.orm import Session
-from app.database import get_db
+
 from app.config import settings
+from app.database import get_db
 from app.dependencies import require_role
 from app.models.user import User
 from app.schemas.document import DocumentResponse
 from app.services.document_service import list_documents, save_and_process_upload
+
 router = APIRouter(prefix="/documents", tags=["documents"])
 @router.get("", response_model=list[DocumentResponse])
 def get_documents(db: Session = Depends(get_db), user: User = Depends(require_role("student"))):

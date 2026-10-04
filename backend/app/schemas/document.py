@@ -1,5 +1,7 @@
 from datetime import datetime
+
 from pydantic import BaseModel
+
 
 class DocumentJobResponse(BaseModel):
     id: int

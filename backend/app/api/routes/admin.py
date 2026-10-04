@@ -1,10 +1,11 @@
-from sqlalchemy import case, func, select
 from fastapi import APIRouter, Depends
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import require_role
 from app.models.career import CareerRole, CareerSkill
+from app.models.classroom import Classroom
 from app.models.skill import Skill
 from app.models.student import StudentProfile
 from app.models.student_skill import StudentSkill
@@ -54,9 +55,22 @@ def career_analytics(db: Session = Depends(get_db), _admin: User = Depends(requi
 @router.get("/overview")
 def analytics_overview(db: Session = Depends(get_db), _admin: User = Depends(require_role("placement_admin"))):
     total_students = db.scalar(select(func.count(StudentProfile.id))) or 0
+    total_teachers = db.scalar(select(func.count(User.id)).where(User.role == "teacher")) or 0
+    total_classrooms = db.scalar(select(func.count(Classroom.id))) or 0
     distribution_query = (select(CareerRole.name.label("career_name"), func.count(StudentProfile.id).label("student_count"))
                           .outerjoin(StudentProfile, StudentProfile.target_career_id == CareerRole.id)
                           .group_by(CareerRole.id, CareerRole.name).order_by(CareerRole.name))
-    return {"total_students": total_students,
+    return {"total_students": total_students, "total_teachers": total_teachers,
+            "total_classrooms": total_classrooms,
             "career_distribution": [{"career_name": name, "student_count": count}
                                     for name, count in db.execute(distribution_query)]}
+
+
+@router.get("/classrooms")
+def classroom_analytics(db: Session = Depends(get_db), _admin: User = Depends(require_role("placement_admin"))):
+    """Org-level class sizes. Aggregate-only by the access-control contract: no student or user names."""
+    rows = db.execute(select(Classroom.id, Classroom.name, func.count(StudentProfile.id).label("student_count"))
+                      .outerjoin(StudentProfile, StudentProfile.classroom_id == Classroom.id)
+                      .group_by(Classroom.id, Classroom.name).order_by(Classroom.name)).all()
+    return [{"classroom_id": classroom_id, "name": name, "student_count": count}
+            for classroom_id, name, count in rows]

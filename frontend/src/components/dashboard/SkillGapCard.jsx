@@ -1,1 +1,22 @@
-export default function SkillGapCard({gaps=[]}){return <section className="panel"><h2>Skills to build</h2>{gaps.length?<ul className="list">{gaps.map(g=><li className="list-row" key={g.skill_id}><b>{g.skill_name}</b><span>{g.bucket||"gap"}</span></li>)}</ul>:<p className="empty">No skill gaps to show.</p>}</section>}
+import { priorityOf, priorityTone } from "../../utils/formatters";
+
+/**
+ * One row per top gap (design: dot + skill name + priority badge + action).
+ * Priority label and tone both come from the gap bucket so they never drift.
+ */
+export default function SkillGapCard({ gap, actionLabel = "See resources →", onAction }) {
+  const tone = priorityTone(gap.bucket);
+  return (
+    <article className="gap-card">
+      <span className={`gap-dot tone-${tone}`} aria-hidden="true" />
+      <div className="gap-card-body">
+        <div className="gap-card-head">
+          <h3>{gap.skill_name}</h3>
+          <span className={`badge tone-${tone}`}>{priorityOf(gap.bucket)}</span>
+        </div>
+        <p>{gap.reason || `Required at ${Math.round((gap.target_proficiency || 0) * 100)}% — you are at ${Math.round((gap.proficiency || 0) * 100)}%.`}</p>
+      </div>
+      <button type="button" className="link-button" onClick={onAction}>{actionLabel}</button>
+    </article>
+  );
+}

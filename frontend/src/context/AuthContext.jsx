@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as authApi from "../services/authApi";
-import { getToken, setToken } from "../services/api";
+import { getToken, setToken, setUnauthorizedHandler } from "../services/api";
 
 const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
@@ -8,12 +8,15 @@ export function AuthProvider({ children }) {
   const establishSession = useCallback((result) => {
     setToken(result.access_token); setTokenState(result.access_token);
   }, []);
+  const endSession = useCallback(() => { setToken(null); setTokenState(null); }, []);
+  // Expired/invalid JWT on any authenticated call → end the session (401 auto-logout).
+  useEffect(() => setUnauthorizedHandler(endSession), [endSession]);
   const value = useMemo(() => ({
     token,
     login: async (email, password) => establishSession(await authApi.login(email, password)),
     register: async (email, password, fullName) => establishSession(await authApi.register(email, password, fullName)),
-    logout: () => { setToken(null); setTokenState(null); },
-  }), [token, establishSession]);
+    logout: endSession,
+  }), [token, establishSession, endSession]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 export function useAuth() {

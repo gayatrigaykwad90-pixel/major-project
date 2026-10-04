@@ -8,10 +8,10 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.graph.graph_queries import student_graph
 from app.graph.neo4j_client import GraphUnavailable
-from app.models.user import User
-from app.models.skill import Skill, SkillPrerequisite
 from app.models.career import CareerRole, CareerSkill
+from app.models.skill import Skill, SkillPrerequisite
 from app.models.student import StudentProfile
+from app.models.user import User
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/graph", tags=["graph"])
@@ -19,7 +19,8 @@ router = APIRouter(prefix="/graph", tags=["graph"])
 
 @router.get("/skills")
 def skill_graph(db: Session = Depends(get_db), _=Depends(get_current_user)):
-    nodes = [{"id": f"skill:{skill.id}", "label": "Skill", "name": skill.name, "group": "skill"}
+    nodes = [{"id": f"skill:{skill.id}", "label": "Skill", "name": skill.name,
+              "category": skill.category, "group": "skill"}
              for skill in db.scalars(select(Skill).order_by(Skill.name))]
     nodes.extend({"id": f"career:{career.id}", "label": "Career", "name": career.name, "group": "career"}
                  for career in db.scalars(select(CareerRole).order_by(CareerRole.name)))

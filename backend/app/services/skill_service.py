@@ -2,9 +2,10 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.algorithms.confidence import score as confidence_score, status as evidence_status
-from app.algorithms.proficiency import score as proficiency_score
+from app.algorithms.confidence import score as confidence_score
+from app.algorithms.confidence import status as evidence_status
 from app.algorithms.freshness import score as freshness_score
+from app.algorithms.proficiency import score as proficiency_score
 from app.graph.graph_builder import sync_student_skills
 from app.models.student_skill import SkillEvidence, StudentSkill
 

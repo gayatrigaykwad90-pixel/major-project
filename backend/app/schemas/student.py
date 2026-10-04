@@ -1,5 +1,7 @@
 from datetime import date
+
 from pydantic import BaseModel, Field, model_validator
+
 
 class ProfileUpdate(BaseModel):
     university: str | None = Field(None, max_length=255)

@@ -3,9 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import not_found
-from app.models.progress import LearningProgress
 from app.models.learning_resource import LearningResource
-from app.models.student import StudentProfile
+from app.models.progress import LearningProgress
 from app.services.profile_service import get_profile
 
 VALID_STATUSES = {"not_started", "in_progress", "completed", "paused"}

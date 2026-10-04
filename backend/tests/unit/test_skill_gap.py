@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
-from app.algorithms.confidence import score as confidence_score, status
+from app.algorithms.confidence import score as confidence_score
+from app.algorithms.confidence import status
 from app.algorithms.proficiency import score as proficiency_score
 
 

@@ -1,19 +1,25 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
 from app.ai.skill_extraction.matcher import match_text
 from app.core.exceptions import not_found
 from app.database import get_db
 from app.dependencies import require_role
 from app.models.document import Document, DocumentProcessingJob
-from app.models.student import StudentProfile
 from app.models.skill import Skill
+from app.models.student import StudentProfile
 from app.models.student_skill import SkillEvidence, StudentSkill
 from app.models.user import User
-from app.schemas.skill import (SkillExtractionCandidate, SkillExtractionCommitRequest,
-                               SkillExtractionRequest, StudentSkillDetail,
-                               StudentSkillResponse)
+from app.schemas.skill import (
+    SkillExtractionCandidate,
+    SkillExtractionCommitRequest,
+    SkillExtractionRequest,
+    StudentSkillDetail,
+    StudentSkillResponse,
+)
 from app.services.skill_service import record_evidence
+
 router = APIRouter(prefix="/skills", tags=["skills"])
 def _profile(db: Session, user_id: int):
     return db.scalar(select(StudentProfile).where(StudentProfile.user_id == user_id))

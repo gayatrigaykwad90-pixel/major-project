@@ -1,11 +1,11 @@
 """Compute readiness from the authenticated learner's career gap data."""
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.algorithms.readiness import score, status
+from app.models.student_skill import StudentSkill
 from app.services.gap_analysis_service import gap_analysis
 from app.services.profile_service import get_profile
-from app.models.student_skill import StudentSkill
-from sqlalchemy import select
 
 
 def readiness(db: Session, user_id: int) -> dict:

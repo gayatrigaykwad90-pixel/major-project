@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from app.core.exceptions import APIError
 from app.config import settings
+from app.core.exceptions import APIError
 
 ALLOWED_EXTENSIONS = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
 

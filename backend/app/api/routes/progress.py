@@ -5,7 +5,9 @@ from app.database import get_db
 from app.dependencies import require_role
 from app.models.user import User
 from app.schemas.progress import ProgressCreate, ProgressResponse, ProgressUpdate
-from app.services.progress_service import create_progress as start_progress, list_progress as get_progress, update_progress as save_progress
+from app.services.progress_service import create_progress as start_progress
+from app.services.progress_service import list_progress as get_progress
+from app.services.progress_service import update_progress as save_progress
 
 router = APIRouter(prefix="/progress", tags=["progress"])
 

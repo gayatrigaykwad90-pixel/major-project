@@ -1,7 +1,11 @@
 from datetime import datetime
+
 from sqlalchemy import DateTime, Float, ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.database import Base
+
+
 class StudentSkill(Base):
     __tablename__ = "student_skills"
     __table_args__ = (UniqueConstraint("student_id", "skill_id"),)

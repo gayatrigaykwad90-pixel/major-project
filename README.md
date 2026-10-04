@@ -3,6 +3,7 @@
 EduGraph maps student evidence to a canonical skill graph, evaluates career gaps, and produces prerequisite-aware learning paths.
 
 ## Run the full application with Docker
+cd edugraph
 
 ```bash
 cp .env.example .env
@@ -15,7 +16,10 @@ docker compose exec backend python -m scripts.seed_database
 
 Or run `./scripts/setup.sh` to start the services, migrate, and seed in one command. Open the React app at <http://localhost:5173>, the API at <http://localhost:8000>, and interactive API documentation at <http://localhost:8000/docs>. The frontend proxies API requests through the backend container.
 
-The demo student is `rahul@example.com` with password `demo-password`. Change or remove this demo account before exposing the deployment publicly.
+The demo accounts (all with password `demo-password`) are `rahul@example.com` (student),
+`teacher@example.com` (teacher, assigned the seeded "Demo Classroom" with Rahul enrolled), and
+`admin@example.com` (`placement_admin`). Change or remove these demo accounts before exposing the
+deployment publicly.
 
 ## Run services separately
 
@@ -34,6 +38,29 @@ alembic upgrade head
 python -m scripts.seed_database
 uvicorn app.main:app --reload
 ```
+
+## JWT secret configuration
+
+The API signs session tokens with `JWT_SECRET`. The application validates it at startup:
+
+- **Development / test (default `APP_ENV=development`):** a missing, placeholder, or short
+  (under 32 characters) secret still starts the server but logs a one-time
+  `INSECURE JWT SECRET` warning. Placeholders such as `change-me-in-production` are never
+  accepted silently.
+- **Production (`APP_ENV=production`):** startup **fails** with `Refusing to start: ...`
+  if `JWT_SECRET` is empty, a known placeholder (`change-me-in-production`,
+  `replace-with-a-long-random-secret`, ...), or shorter than 32 characters.
+
+Generate a strong secret and configure it per environment (never commit it — `.env` files
+are git-ignored):
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+# then set JWT_SECRET=<value> in backend/.env (local dev) or the deployment environment
+```
+
+Rotating `JWT_SECRET` invalidates all issued tokens, so users must log in again after a
+rotation. See `.env.example` for all environment variables.
 
 ## Run the tests
 

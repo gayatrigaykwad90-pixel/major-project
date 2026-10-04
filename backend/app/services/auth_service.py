@@ -1,9 +1,11 @@
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
 from app.core.security import create_access_token, hash_password, verify_password
-from app.models.user import User
 from app.models.student import StudentProfile
+from app.models.user import User
+
 
 def register(db: Session, email: str, password: str, full_name: str) -> User:
     if db.scalar(select(User).where(User.email == email.strip().lower())):

@@ -1,15 +1,17 @@
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.exceptions import RequestValidationError
-from starlette.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+
+import app.models  # ensure all declarative models are registered
 from app.api.router import api_router
-from app.config import settings
+from app.config import settings, validate_jwt_secret
 from app.core.logging import configure_logging
 from app.database import Base, SessionLocal, engine
 from app.graph.graph_builder import initialize_schema, sync_reference_graph
-import app.models  # ensure all declarative models are registered
 
 configure_logging()
 def initialize_application() -> None:
@@ -22,6 +24,7 @@ def initialize_application() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    validate_jwt_secret()
     await run_in_threadpool(initialize_application)
     yield
 

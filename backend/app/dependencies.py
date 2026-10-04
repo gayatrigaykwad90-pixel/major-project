@@ -1,5 +1,6 @@
-from fastapi import Depends
 from typing import Callable
+
+from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -7,7 +8,6 @@ from app.core.exceptions import forbidden, unauthorized
 from app.core.security import decode_access_token
 from app.database import get_db
 from app.models.user import User
-
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 

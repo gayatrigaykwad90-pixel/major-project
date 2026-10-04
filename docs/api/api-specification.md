@@ -8,7 +8,7 @@ grant elevated access.
 
 | Group | Endpoints |
 | --- | --- |
-| Auth | `POST /auth/register`, `POST /auth/login` |
+| Auth | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` |
 | Profile | `GET, PUT /profile`; `GET /profile/ping`; CRUD `/profile/education`, `/projects`, `/certifications`, `/internships` |
 | Documents | `GET /documents`, `POST /documents/upload` |
 | Skills | `GET /skills`, `GET /skills/{id}`, `POST /skills/extract`, `POST /skills/commit` |
@@ -33,6 +33,7 @@ that classroom is not accessible.
 | Endpoint | Description |
 | --- | --- |
 | `GET /teacher/students` | Classroom student list with target career, readiness, and top gaps |
+| `GET /teacher/classrooms` | Classrooms owned by the authenticated teacher with student counts |
 | `GET /teacher/students/{id}` | Student skill, gap, evidence, and recommendation detail |
 | `POST /teacher/students/{id}/notes` | Create general or skill-specific guidance |
 | `GET /teacher/students/{id}/notes` | Guidance history |
@@ -46,7 +47,8 @@ scores, notes, or raw student-skill records.
 | Endpoint | Description |
 | --- | --- |
 | `GET /admin/analytics/careers` | Per career: target-student count, average readiness, common missing skills |
-| `GET /admin/analytics/overview` | Total student count and career-field distribution |
+| `GET /admin/analytics/overview` | Totals (students, teachers, classrooms) and career-field distribution |
+| `GET /admin/analytics/classrooms` | Class names with student counts — no student or user identifiers |
 
 `POST /progress` starts tracking a catalogued learning resource with
 `{"resource_id": 1}`. It is idempotent for a student's existing resource.

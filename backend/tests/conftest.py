@@ -87,8 +87,17 @@ def reference_data():
     recommendation maths need at least one complete career to reason about.
     """
     from app.database import SessionLocal
-    from app.models import (CareerRole, CareerSkill, Course, CourseSkill, CurriculumSkill,
-                            CurriculumSubject, LearningResource, ResourceSkill, Skill)
+    from app.models import (
+        CareerRole,
+        CareerSkill,
+        Course,
+        CourseSkill,
+        CurriculumSkill,
+        CurriculumSubject,
+        LearningResource,
+        ResourceSkill,
+        Skill,
+    )
     from scripts._seed import get_or_create
 
     with SessionLocal() as db:
@@ -145,6 +154,16 @@ def targeted_student(client, student, reference_data):
                              source_table="projects", source_id=student_profile.id, strength=0.9))
         db.commit()
         return {**student, "profile_id": student_profile.id, "profile": profile}
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_rate_limiter():
+    """Every test starts and ends with an empty failed-login throttle."""
+    from app.core.rate_limit import login_rate_limiter
+
+    login_rate_limiter.clear()
+    yield
+    login_rate_limiter.clear()
 
 
 def pytest_sessionfinish(session, exitstatus) -> None:

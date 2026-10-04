@@ -1,4 +1,6 @@
 from pydantic import BaseModel
+
+
 class CareerResponse(BaseModel):
     id: int
     name: str

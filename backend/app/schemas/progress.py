@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 ProgressStatus = Literal["not_started", "in_progress", "completed", "paused"]

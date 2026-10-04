@@ -1,5 +1,7 @@
 from dataclasses import dataclass
+
 from app.ai.embeddings.similarity import best_skill_match
+
 
 @dataclass(frozen=True)
 class NormalizedSkill:

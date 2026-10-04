@@ -1,5 +1,5 @@
 """Teacher operations scoped to classrooms owned by the current teacher."""
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import not_found
@@ -19,6 +19,16 @@ def _owned_student(db: Session, teacher_id: int, student_id: int) -> StudentProf
     if student is None:
         raise not_found("Student")
     return student
+
+
+def list_classrooms(db: Session, teacher_id: int) -> list[dict]:
+    """Classrooms owned by this teacher, with roster sizes — never another teacher's rows."""
+    rows = db.execute(select(Classroom, func.count(StudentProfile.id))
+                      .outerjoin(StudentProfile, StudentProfile.classroom_id == Classroom.id)
+                      .where(Classroom.teacher_user_id == teacher_id)
+                      .group_by(Classroom.id).order_by(Classroom.name)).all()
+    return [{"classroom_id": classroom.id, "name": classroom.name, "student_count": count}
+            for classroom, count in rows]
 
 
 def list_students(db: Session, teacher_id: int) -> list[dict]:

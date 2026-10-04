@@ -7,12 +7,36 @@ export function setToken(token) {
   else localStorage.removeItem(TOKEN_KEY);
 }
 
+let unauthorizedHandler = null;
+/**
+ * Register the callback fired when an authenticated request receives a 401
+ * (expired/invalid JWT). Called from AuthProvider so the UI logs the user out
+ * instead of silently failing every subsequent request. Returns an unsubscribe
+ * function (React effect cleanup compatible).
+ */
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+  return () => {
+    if (unauthorizedHandler === handler) unauthorizedHandler = null;
+  };
+}
+
+// Credential endpoints legitimately answer 401 — they never end a session.
+const CREDENTIAL_PATHS = ["/auth/login", "/auth/register"];
+
 export async function request(path, options = {}) {
   const headers = new Headers(options.headers || {});
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (options.body && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
   const response = await fetch(`${API_BASE}/api${path}`, { ...options, headers });
+  if (response.status === 401 && token && !CREDENTIAL_PATHS.includes(path)) {
+    try {
+      unauthorizedHandler?.();
+    } catch {
+      // the original error below is still thrown to the caller
+    }
+  }
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => null);
   if (!response.ok) {

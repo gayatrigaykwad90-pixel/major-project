@@ -1,10 +1,11 @@
-"""Seed all reference data and one idempotent demo student, Rahul Sharma."""
+"""Seed all reference data plus idempotent demo accounts for all three roles."""
 from app.core.security import hash_password
 from app.database import SessionLocal
 from app.models.certification import Certification
+from app.models.classroom import Classroom
+from app.models.course import Course
 from app.models.education import Education
 from app.models.project import Project
-from app.models.course import Course
 from app.models.skill import Skill
 from app.models.student import StudentProfile
 from app.models.user import User
@@ -12,8 +13,9 @@ from app.services.skill_service import record_evidence
 from scripts._seed import get_or_create
 from scripts.seed_careers import seed_careers
 from scripts.seed_courses import seed_courses
-from scripts.seed_skills import seed_skills
 from scripts.seed_prerequisites import seed_prerequisites
+from scripts.seed_skills import seed_skills
+
 
 def seed_demo_student() -> int:
     with SessionLocal() as db:
@@ -42,9 +44,37 @@ def seed_demo_student() -> int:
         db.commit()
         return profile.id
 
-def seed_database() -> int:
-    seed_skills(); seed_prerequisites(); seed_careers(); seed_courses()
-    return seed_demo_student()
+def seed_demo_staff(profile_id: int) -> tuple[int, int, int]:
+    """Provision the demo teacher, placement admin, classroom, and enrollment.
+
+    Mirrors the operator workflow from the README: set users.role, create the
+    classroom with its teacher_user_id, then enroll the student profile.
+    """
+    with SessionLocal() as db:
+        teacher = get_or_create(db, User, email="teacher@example.com",
+            defaults={"full_name": "Priya Menon", "password_hash": hash_password("demo-password"),
+                      "role": "teacher"})
+        admin = get_or_create(db, User, email="admin@example.com",
+            defaults={"full_name": "Suresh Rao", "password_hash": hash_password("demo-password"),
+                      "role": "placement_admin"})
+        classroom = get_or_create(db, Classroom, name="Demo Classroom",
+            defaults={"teacher_user_id": teacher.id})
+        profile = db.get(StudentProfile, profile_id)
+        if profile.classroom_id != classroom.id:
+            profile.classroom_id = classroom.id
+        db.commit()
+        return teacher.id, admin.id, classroom.id
+
+def seed_database() -> tuple[int, tuple[int, int, int]]:
+    seed_skills()
+    seed_prerequisites()
+    seed_careers()
+    seed_courses()
+    profile_id = seed_demo_student()
+    return profile_id, seed_demo_staff(profile_id)
 
 if __name__ == "__main__":
-    print(f"Seeded demo student Rahul (student_profile_id={seed_database()}).")
+    profile_id, (teacher_id, admin_id, classroom_id) = seed_database()
+    print(f"Seeded demo student Rahul (student_profile_id={profile_id}), "
+          f"demo teacher (user_id={teacher_id}), demo admin (user_id={admin_id}), "
+          f"and Demo Classroom (classroom_id={classroom_id}).")

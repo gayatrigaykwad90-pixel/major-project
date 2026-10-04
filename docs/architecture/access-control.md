@@ -2,9 +2,12 @@
 
 ```text
 Student JWT  → own profile, evidence, recommendations
-Teacher JWT  → classroom owned by teacher → individual student detail + notes
-Admin JWT    → GROUP BY career_id          → aggregate analytics only
+Teacher JWT  → classrooms owned by teacher → student detail + notes
+Admin JWT    → GROUP BY career_id / classroom → aggregate analytics only
 ```
+
+Every authenticated account can read its own identity from `GET /auth/me`;
+the `role` field comes from `users.role`, never from a client-supplied value.
 
 The admin path deliberately does not branch into student-detail data. Its SQL
 contract groups by career and returns only aggregate fields, such as student

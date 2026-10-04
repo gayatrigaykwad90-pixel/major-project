@@ -3,8 +3,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.curriculum import CurriculumSkill, CurriculumSubject
-from app.models.skill import Skill
-from app.models.student import StudentProfile
 from app.services.career_service import requirements
 from app.services.profile_service import get_profile
 

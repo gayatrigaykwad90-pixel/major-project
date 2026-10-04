@@ -1,4 +1,6 @@
 from pydantic import BaseModel, Field, model_validator
+
+
 class SkillResponse(BaseModel):
     id: int
     name: str

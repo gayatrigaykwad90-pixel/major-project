@@ -27,7 +27,8 @@ def process_job(db: Session, job: DocumentProcessingJob, storage_path: Path) -> 
         job.status, job.error_message = "failed", str(exc)
     except Exception:
         job.status, job.error_message = "failed", "Unexpected document processing error"
-    db.commit(); db.refresh(job)
+    db.commit()
+    db.refresh(job)
     return job
 
 
@@ -46,9 +47,12 @@ def save_and_process_upload(db: Session, user_id: int, filename: str | None, con
         raise RuntimeError("Unable to save uploaded document") from exc
     try:
         document = Document(student_id=profile.id, filename=filename, storage_key=storage_key, content_type=content_type)
-        db.add(document); db.flush()
+        db.add(document)
+        db.flush()
         job = DocumentProcessingJob(document_id=document.id, status="queued")
-        db.add(job); db.commit(); db.refresh(job)
+        db.add(job)
+        db.commit()
+        db.refresh(job)
     except Exception:
         db.rollback()
         destination.unlink(missing_ok=True)

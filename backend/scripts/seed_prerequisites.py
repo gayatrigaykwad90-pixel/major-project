@@ -5,7 +5,6 @@ from app.database import SessionLocal
 from app.models.skill import Skill, SkillPrerequisite
 from scripts._seed import get_or_create
 
-
 PREREQUISITES = {
     "Pandas": ["Python"],
     "NumPy": ["Python"],

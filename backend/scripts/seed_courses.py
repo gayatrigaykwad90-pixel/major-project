@@ -1,7 +1,7 @@
 """Idempotently seed sample courses, subjects, and their covered skills."""
 from app.database import SessionLocal
 from app.models.course import Course, CourseSkill
-from app.models.curriculum import CurriculumSubject, CurriculumSkill
+from app.models.curriculum import CurriculumSkill, CurriculumSubject
 from app.models.learning_resource import LearningResource, ResourceSkill
 from app.models.skill import Skill
 from scripts._seed import get_or_create

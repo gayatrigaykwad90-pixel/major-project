@@ -16,3 +16,9 @@ def not_found(resource: str) -> APIError:
 
 def forbidden(detail: str = "Insufficient permissions") -> APIError:
     return APIError(status.HTTP_403_FORBIDDEN, detail, "FORBIDDEN")
+
+
+def rate_limited(retry_after: int, detail: str = "Too many failed login attempts. Try again later.") -> APIError:
+    exc = APIError(status.HTTP_429_TOO_MANY_REQUESTS, detail, "RATE_LIMITED")
+    exc.headers = {"Retry-After": str(retry_after)}
+    return exc

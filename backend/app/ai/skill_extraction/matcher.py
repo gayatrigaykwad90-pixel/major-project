@@ -2,6 +2,7 @@ from app.ai.embeddings.embedding_service import get_embedding_service
 from app.ai.skill_extraction.extractor import extract_candidates, phrase_windows
 from app.ai.skill_extraction.normalizer import NormalizedSkill, normalize
 
+
 def match_text(text: str, skills: list, use_embeddings: bool = True) -> list[NormalizedSkill]:
     """Emit one highest-confidence review candidate per canonical skill."""
     service = get_embedding_service() if use_embeddings else None
