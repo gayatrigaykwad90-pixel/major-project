@@ -1,56 +1,227 @@
-# API overview
+# EduGraph API specification
 
-All endpoints are under `/api`. Authentication uses a JWT bearer token, except
-`POST /auth/register` and `POST /auth/login`. Collection endpoints accept
-`limit` and `offset`. A role-protected endpoint authorizes against the role persisted on the
-account (`users.role`), not the `role` claim in the token, so a stale or altered token cannot
-grant elevated access.
+Complete reference for the HTTP API served by the FastAPI backend
+(`backend/app`). All application endpoints live under the `/api` prefix;
+`GET /health` is the only top-level route. When the server is running, the
+same schema is available interactively at `/docs` (Swagger UI) and
+`/openapi.json`.
 
-| Group | Endpoints |
+The endpoint table below is generated from the FastAPI route dependencies,
+so it always matches the code: **50 endpoints**.
+
+## Authentication
+
+- **Type:** JWT bearer — send `Authorization: Bearer <token>`.
+  Signed HS256 with `JWT_SECRET`; default lifetime 60 minutes
+  (`ACCESS_TOKEN_MINUTES`).
+- **Obtain a token:**
+  - `POST /api/auth/register` → `201` (email, password, full_name)
+  - `POST /api/auth/login` → `200` (email, password)
+  - Both return `TokenResponse`: `{"access_token": "...", "token_type": "bearer"}`.
+- **Identity:** `GET /api/auth/me` derives the caller from the token —
+  `{ "id", "email", "full_name", "role" }`. Clients never supply their own
+  id or role.
+- Registering always creates a `student` account. Teacher and
+  `placement_admin` roles are assigned by an operator; clients cannot
+  self-assign privileges.
+- An expired, tampered, or unknown token answers `401 INVALID_TOKEN`
+  (also for tokens whose `exp` is in the past). The web client reacts to any
+  `401` on an authenticated call by ending the session (auto-logout).
+
+## Roles and authorization
+
+| Role | Access |
 | --- | --- |
-| Auth | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` |
-| Profile | `GET, PUT /profile`; `GET /profile/ping`; CRUD `/profile/education`, `/projects`, `/certifications`, `/internships` |
-| Documents | `GET /documents`, `POST /documents/upload` |
-| Skills | `GET /skills`, `GET /skills/{id}`, `POST /skills/extract`, `POST /skills/commit` |
-| Graph | `GET /graph/skills`, `GET /graph/student/{id}` |
-| Careers | `GET /careers`, `GET /careers/{id}` |
-| Analysis | `POST /gap-analysis`, `GET /recommendations`, `GET /learning-path`, `GET /readiness`, `POST /what-if` |
-| Progress | `GET /progress`, `PUT /progress/{id}` |
-| Curriculum | `GET /curriculum-gap` |
+| `student` | Student-scoped endpoints (profile, documents, skills, graph, analysis, progress, curriculum). Every record is joined to the caller's own profile — other students' data is never returned. |
+| `teacher` | `/api/teacher/*`. Students are reachable only through classrooms owned by the authenticated teacher. |
+| `placement_admin` | `/api/admin/analytics/*`. Career-grouped aggregates only — no student IDs, names, individual readiness scores, notes, or raw skill records. |
+| *(any role)* | `GET /api/auth/me`, `GET /api/careers*`, `GET /api/graph/skills` |
 
-Errors use `{"detail": "...", "error_code": "..."}`.
+Role-protected routes re-authorize **every request** against the role
+persisted on the account (`users.role`), not the `role` claim in the token,
+so a stale or forged claim grants nothing. Cross-role calls → `403`
+(`FORBIDDEN`); missing/invalid credentials → `401`.
 
-`GET /graph/student/{id}` returns `{ "nodes": [], "edges": [] }` for the
-authenticated student's own graph. The endpoint returns the same empty payload
-when Neo4j is unavailable so PostgreSQL-backed features remain available.
+## Errors
 
-## Teacher endpoints
+Error bodies use a flat shape:
 
-All teacher endpoints require the `teacher` role. The server joins each requested
-student through a classroom owned by the authenticated teacher; a student outside
-that classroom is not accessible.
+```json
+{ "detail": "Invalid email or password", "error_code": "INVALID_CREDENTIALS" }
+```
 
-| Endpoint | Description |
-| --- | --- |
-| `GET /teacher/students` | Classroom student list with target career, readiness, and top gaps |
-| `GET /teacher/classrooms` | Classrooms owned by the authenticated teacher with student counts |
-| `GET /teacher/students/{id}` | Student skill, gap, evidence, and recommendation detail |
-| `POST /teacher/students/{id}/notes` | Create general or skill-specific guidance |
-| `GET /teacher/students/{id}/notes` | Guidance history |
+| Status | `error_code` | When |
+| --- | --- | --- |
+| 401 | `INVALID_TOKEN` | Missing, invalid, or expired JWT |
+| 401 | `INVALID_CREDENTIALS` | Wrong email or password |
+| 403 | `FORBIDDEN` | Wrong role, or a resource that is not yours |
+| 404 | `NOT_FOUND` | Unknown id |
+| 409 | `EMAIL_EXISTS` | Registering with an existing email |
+| 422 | *(FastAPI validation list, no `error_code`)* | Malformed request body |
+| 429 | `RATE_LIMITED` | Too many failed logins (see below) |
 
-## Admin aggregate endpoints
+## Login rate limiting
 
-These endpoints require the `placement_admin` role. They must use career-grouped
-aggregate queries and must never return student IDs, names, individual readiness
-scores, notes, or raw student-skill records.
+- Failed logins are counted **per client IP** in a sliding window:
+  `LOGIN_RATE_LIMIT_ATTEMPTS` (default **5**) attempts per
+  `LOGIN_RATE_LIMIT_WINDOW_SECONDS` (default **900 s / 15 min**).
+- Over the limit → `429` with a `Retry-After: <seconds>` header, checked
+  **before** any credential verification. A successful login resets that
+  IP's counter.
+- State is in-process (stdlib only), matching the single-uvicorn-process
+  deployment; a multi-worker deployment would need shared storage.
 
-| Endpoint | Description |
-| --- | --- |
-| `GET /admin/analytics/careers` | Per career: target-student count, average readiness, common missing skills |
-| `GET /admin/analytics/overview` | Totals (students, teachers, classrooms) and career-field distribution |
-| `GET /admin/analytics/classrooms` | Class names with student counts — no student or user identifiers |
+## Pagination
 
-`POST /progress` starts tracking a catalogued learning resource with
-`{"resource_id": 1}`. It is idempotent for a student's existing resource.
-Student registration always creates a `student` role. Teacher and placement
-admin roles are assigned by an operator; clients cannot self-assign privileges.
+Collection endpoints accept `limit` (0–100, default 50) and `offset`.
+
+## Complete endpoint reference
+
+Auth column: `public` (no token), `authenticated` (any valid token),
+or the required role. Request/response columns name the Pydantic schema
+(`-` = none / plain dict).
+
+| Method & path | Auth | Request body | Response model | Status |
+| --- | --- | --- | --- | --- |
+| `GET /api/admin/analytics/careers` | placement_admin | `-` | `-` | 200 |
+| `GET /api/admin/analytics/classrooms` | placement_admin | `-` | `-` | 200 |
+| `GET /api/admin/analytics/overview` | placement_admin | `-` | `-` | 200 |
+| `POST /api/auth/login` | public | `LoginRequest` | `TokenResponse` | 200 |
+| `GET /api/auth/me` | authenticated | `-` | `-` | 200 |
+| `POST /api/auth/register` | public | `RegisterRequest` | `TokenResponse` | 201 |
+| `GET /api/careers` | authenticated | `-` | `list[CareerResponse]` | 200 |
+| `GET /api/careers/{career_id}` | authenticated | `-` | `CareerResponse` | 200 |
+| `GET /api/curriculum-gap` | student | `-` | `CurriculumGapResponse` | 200 |
+| `GET /api/documents` | student | `-` | `list[DocumentResponse]` | 200 |
+| `POST /api/documents/upload` | student | multipart `file` | `DocumentResponse` | 201 |
+| `POST /api/gap-analysis` | student | `GapAnalysisRequest` | `{items: [...]}` | 200 |
+| `GET /api/graph/skills` | authenticated | `-` | `{nodes, edges}` | 200 |
+| `GET /api/graph/student/{student_id}` | authenticated | `-` | `{nodes, edges}` | 200 |
+| `GET /api/learning-path` | student | `-` | `LearningPathResponse` | 200 |
+| `GET /api/profile` | student | `-` | `ProfileResponse` | 200 |
+| `PUT /api/profile` | student | `ProfileUpdate` | `ProfileResponse` | 200 |
+| `GET /api/profile/certifications` | student | `-` | `list[CertificationRead]` | 200 |
+| `POST /api/profile/certifications` | student | `CertificationCreate` | `CertificationRead` | 201 |
+| `DELETE /api/profile/certifications/{resource_id}` | student | `-` | `-` | 204 |
+| `PUT /api/profile/certifications/{resource_id}` | student | `CertificationCreate` | `CertificationRead` | 200 |
+| `GET /api/profile/education` | student | `-` | `list[EducationRead]` | 200 |
+| `POST /api/profile/education` | student | `EducationCreate` | `EducationRead` | 201 |
+| `DELETE /api/profile/education/{resource_id}` | student | `-` | `-` | 204 |
+| `PUT /api/profile/education/{resource_id}` | student | `EducationCreate` | `EducationRead` | 200 |
+| `GET /api/profile/internships` | student | `-` | `list[InternshipRead]` | 200 |
+| `POST /api/profile/internships` | student | `InternshipCreate` | `InternshipRead` | 201 |
+| `DELETE /api/profile/internships/{resource_id}` | student | `-` | `-` | 204 |
+| `PUT /api/profile/internships/{resource_id}` | student | `InternshipCreate` | `InternshipRead` | 200 |
+| `GET /api/profile/ping` | student | `-` | `-` | 200 |
+| `GET /api/profile/projects` | student | `-` | `list[ProjectRead]` | 200 |
+| `POST /api/profile/projects` | student | `ProjectCreate` | `ProjectRead` | 201 |
+| `DELETE /api/profile/projects/{resource_id}` | student | `-` | `-` | 204 |
+| `PUT /api/profile/projects/{resource_id}` | student | `ProjectCreate` | `ProjectRead` | 200 |
+| `GET /api/progress` | student | `-` | `list[ProgressResponse]` | 200 |
+| `POST /api/progress` | student | `ProgressCreate` | `ProgressResponse` | 201 |
+| `PUT /api/progress/{progress_id}` | student | `ProgressUpdate` | `ProgressResponse` | 200 |
+| `GET /api/readiness` | student | `-` | `ReadinessResponse` | 200 |
+| `GET /api/recommendations` | student | `-` | `list[RecommendationItem]` | 200 |
+| `GET /api/skills` | student | `-` | `list[StudentSkillResponse]` | 200 |
+| `POST /api/skills/commit` | student | `SkillExtractionCommitRequest` | `list[StudentSkillResponse]` | 200 |
+| `POST /api/skills/extract` | student | `SkillExtractionRequest` | `list[SkillExtractionCandidate]` | 200 |
+| `GET /api/skills/{skill_id}` | student | `-` | `StudentSkillDetail` | 200 |
+| `GET /api/teacher/classrooms` | teacher | `-` | `-` | 200 |
+| `GET /api/teacher/students` | teacher | `-` | `-` | 200 |
+| `GET /api/teacher/students/{student_id}` | teacher | `-` | `-` | 200 |
+| `GET /api/teacher/students/{student_id}/notes` | teacher | `-` | `list[TeacherNoteResponse]` | 200 |
+| `POST /api/teacher/students/{student_id}/notes` | teacher | `TeacherNoteCreate` | `TeacherNoteResponse` | 201 |
+| `POST /api/what-if` | student | `WhatIfRequest` | `WhatIfResponse` | 200 |
+| `GET /health` | public | `-` | `{"status": "ok"}` | 200 |
+
+## Endpoint group notes
+
+- **Documents** — `POST /api/documents/upload` takes a multipart body with
+  field `file`. The `DocumentResponse` embeds an optional `job`
+  (`{id, status, extracted_text, error_message}`) describing asynchronous
+  text extraction; `GET /api/documents` lists the caller's uploads.
+- **Skills** — `POST /api/skills/extract` matches text to the catalog with
+  either `{document_id}` or `{raw_text}` and returns candidates
+  (`skill_id, skill_name, matched_text, confidence, match_type`).
+  `POST /api/skills/commit` persists the selected candidates
+  (`{document_id, candidates: [...]}`) as the student's evidence.
+  `GET /api/skills/{skill_id}` includes per-skill evidence history.
+- **Graph** — `GET /api/graph/skills` returns the catalog graph (skills,
+  careers, `PREREQUISITE_FOR` and `REQUIRES` edges). Student graphs are
+  scoped: `student_id` resolves only through the caller's own profile, and
+  the endpoint returns the same `{ "nodes": [], "edges": [] }` payload when
+  the record is not the caller's, when Neo4j is unavailable, or when the
+  query fails — PostgreSQL-backed features stay available either way.
+- **Analysis** — `POST /api/gap-analysis` (`{career_id}`) returns
+  `{"items": [{skill_id, skill_name, proficiency, target_proficiency, bucket}]}`.
+  `POST /what-if` takes `{"improvements": {"<skill_id>": <new proficiency>}}`
+  and returns `{current_score, simulated_score, delta, gaps}`.
+  `GET /readiness` returns
+  `{score, status: "not_enough_evidence" | "ready" | "developing" | "early_stage", gaps}`.
+- **Progress** — `POST /api/progress` starts tracking a catalogued
+  resource with `{"resource_id": 1}` and is idempotent for a student's
+  existing resource. `PUT /api/progress/{id}` sets
+  `status` ∈ `not_started | in_progress | completed | paused`.
+- **Teacher** — all teacher endpoints require the `teacher` role; the
+  server joins each requested student through a classroom owned by the
+  authenticated teacher, so a student outside that classroom is not
+  accessible (`403`/empty as applicable).
+- **Admin** — all admin endpoints require `placement_admin` and must use
+  career-grouped aggregate queries: per-career target-student counts,
+  average readiness and common missing skills (`/careers`); institution
+  totals and career-field distribution (`/overview`); class names with
+  student counts only (`/classrooms`) — no student or user identifiers.
+
+## Examples
+
+```http
+POST /api/auth/register
+{ "email": "student@example.com", "password": "choose-a-password", "full_name": "Ada Lovelace" }
+201 { "access_token": "eyJ...", "token_type": "bearer" }
+
+GET /api/auth/me
+Authorization: Bearer eyJ...
+200 { "id": 3, "email": "student@example.com", "full_name": "Ada Lovelace", "role": "student" }
+
+PUT /api/profile
+{ "university": "Test University", "degree": "B.Tech CSE",
+  "graduation_year": 2027, "target_career_id": 1 }
+200 { "id": 1, "user_id": 3, "university": "Test University", ...,
+      "profile_completion_pct": 60 }
+
+POST /api/what-if
+{ "improvements": { "4": 85 } }
+200 { "current_score": 41.5, "simulated_score": 58.0, "delta": 16.5, "gaps": [...] }
+
+401 (expired or tampered token)
+{ "detail": "Invalid authentication credentials", "error_code": "INVALID_TOKEN" }
+
+429 (sixth failed login within 15 minutes)
+{ "detail": "Too many failed login attempts. Try again later.", "error_code": "RATE_LIMITED" }
+Retry-After: 843
+```
+
+## Schema appendix (field lists)
+
+- `LoginRequest(email, password)` · `RegisterRequest(email, password, full_name)`
+  · `TokenResponse(access_token, token_type)`
+- `ProfileUpdate(university?, degree?, graduation_year?, target_career_id?)` ·
+  `ProfileResponse(+ id, user_id, profile_completion_pct)`
+- `EducationCreate/Read(start_date?, end_date?, institution, degree?[, id])` ·
+  `ProjectCreate/Read(start_date?, end_date?, title, description?, url?[, id])` ·
+  `CertificationCreate/Read(name, issuer?, issued_date?, expiry_date?[, id])` ·
+  `InternshipCreate/Read(start_date?, end_date?, company, role?[, id])`
+- `ProgressCreate(resource_id)` · `ProgressUpdate(status)` ·
+  `ProgressResponse(id, student_id, resource_id?, status, created_at, updated_at)`
+- `GapAnalysisRequest(career_id)` · `WhatIfRequest(improvements)`
+  · `WhatIfResponse(current_score, simulated_score, delta, gaps)`
+- `SkillExtractionRequest(document_id?, raw_text?)` ·
+  `SkillExtractionCommitRequest(document_id, candidates)` ·
+  `SkillExtractionCandidate(skill_id, skill_name, matched_text, confidence, match_type)` ·
+  `StudentSkillResponse(skill_id, skill_name, proficiency, confidence, status)` ·
+  `StudentSkillDetail(+ evidence[])`
+- `CareerResponse(id, name, description?)` ·
+  `RecommendationItem(id, title, url?, resource_type?, description?, skill_ids, relevance)` ·
+  `LearningPathResponse(steps[])` · `CurriculumGapResponse(gaps[])` ·
+  `TeacherNoteCreate(note, skill_id?)` ·
+  `TeacherNoteResponse(id, teacher_id, student_id, skill_id?, note, created_at)`

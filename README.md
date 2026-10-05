@@ -2,6 +2,30 @@
 
 EduGraph maps student evidence to a canonical skill graph, evaluates career gaps, and produces prerequisite-aware learning paths.
 
+## Architecture
+
+```
+frontend/   React + Vite SPA — landing, auth, role-aware dashboards
+   │        fetch /api/* with JWT bearer; any 401 ends the session (auto-logout)
+backend/    FastAPI + SQLAlchemy + Alembic (Python 3.12)
+   ├─ PostgreSQL     system of record (users, skills, careers, evidence, progress)
+   ├─ Neo4j          OPTIONAL derived skill graph — API stays up when Neo4j is down
+   ├─ app/ai/        ML layer: MiniLM semantic skill matching (+ optional LLM)
+   └─ scripts/       idempotent seeders (database, skills, careers, courses, prerequisites)
+ml/         notebooks + evaluation metrics (ranking, extraction) — offline analysis
+docs/       SRS, architecture, API specification, evaluation reports
+```
+
+Design rules that hold across the stack:
+
+- **Authorization re-runs per request** against the role stored in the database
+  (RBAC: `student`, `teacher`, `placement_admin`) — never against the JWT's role claim.
+- **Graceful degradation:** Neo4j down → empty graph payloads; `sentence-transformers`
+  absent or model download failing → deterministic skill extraction; LLM key unset →
+  LLM assistance skipped. Core features never require the ML extras.
+- **Optional ML:** embeddings (`all-MiniLM-L6-v2`) only refine skill matching
+  (canonical → alias → cosine ≥ 0.78); scores, gaps, and learning paths are deterministic.
+
 ## Run the full application with Docker
 cd edugraph
 
@@ -20,6 +44,23 @@ The demo accounts (all with password `demo-password`) are `rahul@example.com` (s
 `teacher@example.com` (teacher, assigned the seeded "Demo Classroom" with Rahul enrolled), and
 `admin@example.com` (`placement_admin`). Change or remove these demo accounts before exposing the
 deployment publicly.
+
+### Docker notes and caveats
+
+- The supported path is `docker-compose.yml` + `backend/Dockerfile` +
+  `frontend/Dockerfile`. Placeholder `deployment/nginx/nginx.conf` and an empty
+  `neo4j/seed.cypher` were removed instead of documented — do not expect them.
+- Neo4j only starts with the overlay file
+  (`-f docker-compose.yml -f docker-compose.neo4j.yml`); without it everything
+  else runs normally and graph endpoints return empty payloads.
+- The backend image includes `sentence-transformers` (large). The MiniLM model
+  downloads lazily on the **first** semantic skill match — pre-cache it or rely on
+  deterministic extraction when running offline.
+- Ports: API `8000`, frontend `5173`, Postgres `5432`, Neo4j browser `7474` /
+  bolt `7687`. The SPA talks to the API same-origin via the dev proxy
+  (`VITE_PROXY_TARGET`), so no CORS setup is needed in dev.
+- `.env` (copied from `.env.example`) holds secrets and is git-ignored — never
+  commit it. Set a real `JWT_SECRET` and `POSTGRES_PASSWORD` before any shared use.
 
 ## Run services separately
 
@@ -62,6 +103,56 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 Rotating `JWT_SECRET` invalidates all issued tokens, so users must log in again after a
 rotation. See `.env.example` for all environment variables.
 
+## Environment variables
+
+`.env.example` (project root) documents the Docker values; local dev reads
+`backend/.env` through pydantic-settings (names are case-insensitive).
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `JWT_SECRET` | `change-me-in-production` | JWT signing key — must be ≥32 chars and non-placeholder in production |
+| `APP_ENV` | `development` | `production` enables strict startup validation of `JWT_SECRET` |
+| `DATABASE_URL` | `sqlite:///./edugraph.db` (local) / `postgresql+psycopg://…` (compose) | SQLAlchemy database URL |
+| `ACCESS_TOKEN_MINUTES` | `60` | Access-token lifetime |
+| `NEO4J_URI` / `NEO4J_USER` / `NEO4J_PASSWORD` | `bolt://localhost:7687` / `neo4j` / `change-me` | Optional graph projection |
+| `UPLOAD_DIR` | `./uploads` | Document-upload directory |
+| `MAX_UPLOAD_BYTES` | `10485760` (10 MB) | Upload size cap |
+| `LOGIN_RATE_LIMIT_ATTEMPTS` | `5` | Failed logins allowed per IP per window (then HTTP 429) |
+| `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `900` | Sliding throttle window |
+| `LLM_API_KEY` (or `OPENAI_API_KEY`) | unset | Enables optional LLM skill-candidate parsing |
+| `LLM_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
+| `LLM_MODEL` | `gpt-4o-mini` | Chat model name |
+| `VITE_API_URL` (frontend) | empty (same-origin) | API base URL baked into the SPA build |
+| `VITE_PROXY_TARGET` | `http://localhost:8000` | Vite dev-server proxy target for `/api` |
+
+## Commands quick reference
+
+```bash
+# Backend (run from backend/, inside a virtualenv)
+pip install -r requirements.txt -r requirements-dev.txt
+alembic upgrade head                  # migrations
+python -m scripts.seed_database       # catalogue + demo accounts (idempotent)
+uvicorn app.main:app --reload         # API on :8000, docs at /docs
+ruff check .                          # lint
+python -m pytest                      # unit + integration (+ browser; see below)
+
+# Frontend (run from frontend/)
+npm ci
+npm run dev                           # SPA on :5173
+npm run lint                          # ESLint
+npm run build                         # production build to dist/
+
+# Extra seeders / tools
+python -m scripts.seed_skills         # skill vocabulary + aliases (idempotent)
+python -m scripts.seed_careers        # career roles (idempotent)
+python -m scripts.seed_neo4j          # project Postgres → Neo4j (needs overlay)
+python -m scripts.export_catalogue    # refresh data/ snapshots for notebooks
+```
+
+Continuous integration runs the same gates on every push
+(`.github/workflows/ci.yml`): backend `ruff` + `pytest`, frontend `eslint` +
+`build`.
+
 ## Run the tests
 
 ```bash
@@ -71,6 +162,18 @@ python -m pytest
 
 `tests/conftest.py` points the suite at a disposable SQLite database and upload directory, so a test
 run never touches `backend/edugraph.db` or `backend/uploads/`.
+
+**Browser journeys** (`tests/browser/`) drive the real stack through Firefox/geckodriver
+(sign-in, dashboards, refresh, RBAC probes, 401 auto-logout). They need the full stack up —
+geckodriver on `:4444`, the app on `:5173`, the API on `:8000` — and **skip automatically**
+when any of those is unreachable, so the rest of the suite still runs anywhere:
+
+```bash
+pytest tests/browser -v          # skipped unless the stack is live
+```
+
+Overrides: `EDUGRAPH_WEBDRIVER_URL`, `EDUGRAPH_APP_URL`, `EDUGRAPH_API_URL`,
+`EDUGRAPH_SHOTS_DIR` (failure screenshots).
 
 ## Refresh the data snapshots and run the notebooks
 
@@ -98,6 +201,12 @@ docker compose exec backend python -m scripts.seed_neo4j
 ```
 
 ## Roles and privacy
+
+| Role | How it is granted | Access |
+| --- | --- | --- |
+| `student` | Self-registration (always) | Own profile, documents, skills, graph, analysis, progress, curriculum |
+| `teacher` | Operator-assigned | `/api/teacher/*` — only students in classrooms the teacher owns |
+| `placement_admin` | Operator-assigned | `/api/admin/analytics/*` — career-level aggregates, no student identifiers |
 
 Student registration always creates a student account. Assign `teacher` or `placement_admin` roles through a trusted operator workflow; the registration API cannot grant elevated access. To provision a teacher, update that trusted account’s `users.role` to `teacher`, create a `classrooms` row with its `teacher_user_id`, then assign the intended student profiles to that classroom through `student_profiles.classroom_id`. Teachers see students only through classrooms they own. Placement administrator endpoints return career-level aggregates without student identifiers or individual evidence. See [the API specification](docs/api/api-specification.md), [access boundary](docs/architecture/access-control.md), and [SRS](docs/SRS.md).
 

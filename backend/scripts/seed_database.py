@@ -1,6 +1,8 @@
 """Seed all reference data plus idempotent demo accounts for all three roles."""
+
 from app.core.security import hash_password
 from app.database import SessionLocal
+from app.models.career import CareerRole
 from app.models.certification import Certification
 from app.models.classroom import Classroom
 from app.models.course import Course
@@ -19,18 +21,54 @@ from scripts.seed_skills import seed_skills
 
 def seed_demo_student() -> int:
     with SessionLocal() as db:
-        user = get_or_create(db, User, email="rahul@example.com",
-            defaults={"full_name": "Rahul Sharma", "password_hash": hash_password("demo-password")})
-        profile = get_or_create(db, StudentProfile, user_id=user.id,
-            defaults={"university": "Demo University", "degree": "B.Tech Computer Science", "graduation_year": 2027})
-        get_or_create(db, Education, student_id=profile.id, institution="Demo University",
-                      defaults={"degree": "B.Tech Computer Science"})
-        project_one = get_or_create(db, Project, student_id=profile.id, title="Skill Portfolio API",
-                      defaults={"description": "FastAPI and PostgreSQL portfolio service"})
-        project_two = get_or_create(db, Project, student_id=profile.id, title="Data Analysis Dashboard",
-                      defaults={"description": "Python analytics dashboard"})
-        get_or_create(db, Certification, student_id=profile.id, name="Python Fundamentals",
-                      defaults={"issuer": "EduGraph Academy"})
+        user = get_or_create(
+            db,
+            User,
+            email="rahul@example.com",
+            defaults={"full_name": "Rahul Sharma", "password_hash": hash_password("demo-password")},
+        )
+        # Aim the demo learner at a real career so readiness, gap-analysis,
+        # recommendations, and the learning path all return populated payloads.
+        target = db.query(CareerRole).filter_by(name="Data Analyst").one()
+        profile = get_or_create(
+            db,
+            StudentProfile,
+            user_id=user.id,
+            defaults={
+                "university": "Demo University",
+                "degree": "B.Tech Computer Science",
+                "graduation_year": 2027,
+                "target_career_id": target.id,
+            },
+        )
+        get_or_create(
+            db,
+            Education,
+            student_id=profile.id,
+            institution="Demo University",
+            defaults={"degree": "B.Tech Computer Science"},
+        )
+        project_one = get_or_create(
+            db,
+            Project,
+            student_id=profile.id,
+            title="Skill Portfolio API",
+            defaults={"description": "FastAPI and PostgreSQL portfolio service"},
+        )
+        project_two = get_or_create(
+            db,
+            Project,
+            student_id=profile.id,
+            title="Data Analysis Dashboard",
+            defaults={"description": "Python analytics dashboard"},
+        )
+        get_or_create(
+            db,
+            Certification,
+            student_id=profile.id,
+            name="Python Fundamentals",
+            defaults={"issuer": "EduGraph Academy"},
+        )
         python = db.query(Skill).filter_by(name="Python").one()
         statistics = db.query(Skill).filter_by(name="Statistics").one()
         python_course = db.query(Course).filter_by(name="Python Foundations").one()
@@ -41,8 +79,22 @@ def seed_demo_student() -> int:
         record_evidence(db, profile.id, python.id, "projects", project_two.id)
         # Statistics has only course evidence, intentionally yielding a low score.
         record_evidence(db, profile.id, statistics.id, "courses", data_course.id)
+        # Broaden the demo evidence: SQL/Pandas/visualisation from the analytics
+        # course plus project corroboration, so readiness reports a real
+        # "developing" score for the Data Analyst target instead of an empty one.
+        sql = db.query(Skill).filter_by(name="SQL").one()
+        pandas = db.query(Skill).filter_by(name="Pandas").one()
+        dataviz = db.query(Skill).filter_by(name="Data Visualization").one()
+        fastapi = db.query(Skill).filter_by(name="FastAPI").one()
+        record_evidence(db, profile.id, sql.id, "courses", data_course.id)
+        record_evidence(db, profile.id, pandas.id, "courses", data_course.id)
+        record_evidence(db, profile.id, dataviz.id, "courses", data_course.id)
+        record_evidence(db, profile.id, pandas.id, "projects", project_two.id)
+        record_evidence(db, profile.id, dataviz.id, "projects", project_two.id)
+        record_evidence(db, profile.id, fastapi.id, "projects", project_one.id)
         db.commit()
         return profile.id
+
 
 def seed_demo_staff(profile_id: int) -> tuple[int, int, int]:
     """Provision the demo teacher, placement admin, classroom, and enrollment.
@@ -51,19 +103,35 @@ def seed_demo_staff(profile_id: int) -> tuple[int, int, int]:
     classroom with its teacher_user_id, then enroll the student profile.
     """
     with SessionLocal() as db:
-        teacher = get_or_create(db, User, email="teacher@example.com",
-            defaults={"full_name": "Priya Menon", "password_hash": hash_password("demo-password"),
-                      "role": "teacher"})
-        admin = get_or_create(db, User, email="admin@example.com",
-            defaults={"full_name": "Suresh Rao", "password_hash": hash_password("demo-password"),
-                      "role": "placement_admin"})
-        classroom = get_or_create(db, Classroom, name="Demo Classroom",
-            defaults={"teacher_user_id": teacher.id})
+        teacher = get_or_create(
+            db,
+            User,
+            email="teacher@example.com",
+            defaults={
+                "full_name": "Priya Menon",
+                "password_hash": hash_password("demo-password"),
+                "role": "teacher",
+            },
+        )
+        admin = get_or_create(
+            db,
+            User,
+            email="admin@example.com",
+            defaults={
+                "full_name": "Suresh Rao",
+                "password_hash": hash_password("demo-password"),
+                "role": "placement_admin",
+            },
+        )
+        classroom = get_or_create(
+            db, Classroom, name="Demo Classroom", defaults={"teacher_user_id": teacher.id}
+        )
         profile = db.get(StudentProfile, profile_id)
         if profile.classroom_id != classroom.id:
             profile.classroom_id = classroom.id
         db.commit()
         return teacher.id, admin.id, classroom.id
+
 
 def seed_database() -> tuple[int, tuple[int, int, int]]:
     seed_skills()
@@ -73,8 +141,11 @@ def seed_database() -> tuple[int, tuple[int, int, int]]:
     profile_id = seed_demo_student()
     return profile_id, seed_demo_staff(profile_id)
 
+
 if __name__ == "__main__":
     profile_id, (teacher_id, admin_id, classroom_id) = seed_database()
-    print(f"Seeded demo student Rahul (student_profile_id={profile_id}), "
-          f"demo teacher (user_id={teacher_id}), demo admin (user_id={admin_id}), "
-          f"and Demo Classroom (classroom_id={classroom_id}).")
+    print(
+        f"Seeded demo student Rahul (student_profile_id={profile_id}), "
+        f"demo teacher (user_id={teacher_id}), demo admin (user_id={admin_id}), "
+        f"and Demo Classroom (classroom_id={classroom_id})."
+    )

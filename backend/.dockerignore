@@ -1,0 +1,13 @@
+# Keep the image lean and free of local state.
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+*.log
+edugraph.db
+uploads/
+.env
+.env.*
+!.env.example

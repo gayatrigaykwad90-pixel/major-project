@@ -2010,6 +2010,10 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
   z-index: 1;
   padding: var(--sp-5);
   border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
 
 /* University ribbon */
 .landing-partner-ribbon {
@@ -2054,6 +2058,17 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
 
 .evidence-pill-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); }
 .evidence-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 9px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
 
 /* Process section */
 .landing-process-section { background: var(--surface); max-width: none; }
@@ -2107,6 +2122,7 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
   border-radius: var(--r-md);
   background: var(--surface);
   box-shadow: var(--shadow-xs);
+}
 
 /* CTA banner */
 .landing-cta-banner { background: var(--teal); padding: clamp(48px, 7vw, 84px) clamp(16px, 4vw, 32px); }
@@ -2167,7 +2183,6 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
   .auth-aside { display: none; }
 }
 
-}
 .how-card-icon {
   display: grid;
   place-items: center;
@@ -2180,23 +2195,6 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
 }
 .how-card h3 { font-size: var(--fs-md); font-weight: 700; }
 .how-card p { margin-top: 6px; color: var(--muted); font-size: var(--fs-md); line-height: 1.55; }
-
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 9px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-full);
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: var(--fs-md);
-  font-weight: 500;
-}
-
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-}
 
 .hero-card-header { display: flex; justify-content: flex-end; margin-bottom: var(--sp-4); }
 .hero-card-badge {

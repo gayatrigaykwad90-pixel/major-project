@@ -1,4 +1,0 @@
-import { useEffect, useState } from "react";
-import { getCareer, getCareers } from "../services/careerApi";
-export function useCareers() { const [careers,setCareers]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState(""); useEffect(()=>{let live=true;getCareers().then(v=>live&&setCareers(v)).catch(e=>live&&setError(e.message)).finally(()=>live&&setLoading(false));return()=>{live=false}},[]);return {careers,loading,error}; }
-export function useCareer(id) { const [career,setCareer]=useState(null),[loading,setLoading]=useState(!!id),[error,setError]=useState(""); useEffect(()=>{let live=true;if(!id){setCareer(null);setLoading(false);return()=>{live=false}}setLoading(true);getCareer(id).then(v=>live&&setCareer(v)).catch(e=>live&&setError(e.message)).finally(()=>live&&setLoading(false));return()=>{live=false}},[id]);return {career,loading,error}; }

@@ -11,6 +11,7 @@ Override via env: EDUGRAPH_WEBDRIVER_URL, EDUGRAPH_APP_URL, EDUGRAPH_API_URL,
 EDUGRAPH_SHOTS_DIR (screenshots land there, default /tmp). Stdlib-only client —
 geckodriver must be started separately (``geckodriver --port 4444``).
 """
+
 import base64
 import json
 import os
@@ -115,8 +116,9 @@ def wait_for(sid, script, timeout=20):
 
 
 def find(sid, selector):
-    return wd("POST", f"/session/{sid}/element",
-              {"using": "css selector", "value": selector})[ELEMENT_KEY]
+    return wd("POST", f"/session/{sid}/element", {"using": "css selector", "value": selector})[
+        ELEMENT_KEY
+    ]
 
 
 def send_keys(sid, selector, text):
@@ -126,11 +128,14 @@ def send_keys(sid, selector, text):
 
 def click_button(sid, label):
     """Click the first <button> whose trimmed text matches label exactly."""
-    return js(sid,
-              "const label = arguments[0];"
-              "const el = [...document.querySelectorAll('button')]"
-              "  .find(b => b.textContent.trim() === label);"
-              "if (!el) return false; el.click(); return true;", label)
+    return js(
+        sid,
+        "const label = arguments[0];"
+        "const el = [...document.querySelectorAll('button')]"
+        "  .find(b => b.textContent.trim() === label);"
+        "if (!el) return false; el.click(); return true;",
+        label,
+    )
 
 
 def sign_in(sid, email, password):
@@ -154,8 +159,11 @@ def sign_out(sid):
 
 
 def nav_labels(sid):
-    return js(sid, "return [...document.querySelectorAll('.topnav-links .topnav-link')]"
-                   ".map(b => b.textContent.trim());")
+    return js(
+        sid,
+        "return [...document.querySelectorAll('.topnav-links .topnav-link')]"
+        ".map(b => b.textContent.trim());",
+    )
 
 
 def body_text(sid):
@@ -163,8 +171,10 @@ def body_text(sid):
 
 
 def eyebrow(sid):
-    return js(sid, "const el = document.querySelector('.page-head .eyebrow');"
-                   "return el ? el.textContent : '';")
+    return js(
+        sid,
+        "const el = document.querySelector('.page-head .eyebrow');return el ? el.textContent : '';",
+    )
 
 
 def shot(sid, name):
@@ -186,7 +196,8 @@ def fetch_me_name(sid):
         "fetch('/api/auth/me', {headers: {Authorization: 'Bearer ' + "
         "localStorage.getItem('edugraph.access_token')}})"
         "  .then(r => r.json()).then(m => done(m.full_name || null))"
-        "  .catch(() => done(null));")
+        "  .catch(() => done(null));",
+    )
 
 
 def api_status(sid, path):
@@ -197,14 +208,19 @@ def api_status(sid, path):
         "const path = arguments[0];"
         "fetch(path, {headers: {Authorization: 'Bearer ' + "
         "localStorage.getItem('edugraph.access_token')}})"
-        "  .then(r => done(r.status)).catch(() => done(0));", path)
+        "  .then(r => done(r.status)).catch(() => done(0));",
+        path,
+    )
 
 
 def footer_skill_type(sid):
-    return js(sid, "const el = [...document.querySelectorAll('.site-footer li')]"
-                   ".find(li => li.textContent.trim() === 'Skills');"
-                   "return el ? el.querySelector('button') ? 'button' "
-                   ": el.querySelector('span') ? 'static' : '?' : 'missing';")
+    return js(
+        sid,
+        "const el = [...document.querySelectorAll('.site-footer li')]"
+        ".find(li => li.textContent.trim() === 'Skills');"
+        "return el ? el.querySelector('button') ? 'button' "
+        ": el.querySelector('span') ? 'static' : '?' : 'missing';",
+    )
 
 
 class CheckLog:
@@ -216,15 +232,15 @@ class CheckLog:
     def check(self, name, condition, detail=""):
         ok = bool(condition)
         self.results.append((name, ok, str(detail)))
-        print(("PASS  " if ok else "FAIL  ") + name + (f"  [{detail}]" if detail else ""),
-              flush=True)
+        print(
+            ("PASS  " if ok else "FAIL  ") + name + (f"  [{detail}]" if detail else ""), flush=True
+        )
 
     def assert_all(self):
         failed = [f"{name} [{detail}]" for name, ok, detail in self.results if not ok]
         passed = len(self.results) - len(failed)
-        assert not failed, (
-            f"{passed}/{len(self.results)} checks passed; failed:\n  "
-            + "\n  ".join(failed)
+        assert not failed, f"{passed}/{len(self.results)} checks passed; failed:\n  " + "\n  ".join(
+            failed
         )
 
 
@@ -232,75 +248,112 @@ def check_refresh(log, sid, role):
     """Click the dashboard Refresh button and assert it settles cleanly (3 checks)."""
     button = find(sid, ".top-actions button.secondary")
     wd("POST", f"/session/{sid}/element/{button}/click", {})
-    seen_busy = wait_for(sid, "const b = document.querySelector('.top-actions button.secondary');"
-                              "return !!b && b.textContent.trim() === 'Updating…';", timeout=5)
-    settled = wait_for(sid, "const b = document.querySelector('.top-actions button.secondary');"
-                            "return !!b && b.textContent.trim() === 'Refresh';")
-    pill = js(sid, "const p = document.querySelector('.status-pill'); return p ? p.textContent : '';")
+    seen_busy = wait_for(
+        sid,
+        "const b = document.querySelector('.top-actions button.secondary');"
+        "return !!b && b.textContent.trim() === 'Updating…';",
+        timeout=5,
+    )
+    settled = wait_for(
+        sid,
+        "const b = document.querySelector('.top-actions button.secondary');"
+        "return !!b && b.textContent.trim() === 'Refresh';",
+    )
+    pill = js(
+        sid, "const p = document.querySelector('.status-pill'); return p ? p.textContent : '';"
+    )
     errored = js(sid, "return !!document.querySelector('.error-banner');")
     log.check(f"{role}: Refresh returns to idle", settled)
-    log.check(f"{role}: API status pill online after refresh",
-              pill.strip() == "API connected", pill.strip())
+    log.check(
+        f"{role}: API status pill online after refresh",
+        pill.strip() == "API connected",
+        pill.strip(),
+    )
     log.check(f"{role}: no error banner after refresh", not errored)
     print(f"INFO  {role}: busy state observed={seen_busy}")
 
 
 def verify_student(log, sid):
     log.check("student: sign-in succeeds", sign_in(sid, "rahul@example.com", DEMO_PASSWORD))
-    wait_for(sid, "return document.querySelector('.topnav-user-name')?.textContent.trim()"
-                  " === 'Rahul Sharma'", timeout=15)
+    wait_for(
+        sid,
+        "return document.querySelector('.topnav-user-name')?.textContent.trim() === 'Rahul Sharma'",
+        timeout=15,
+    )
     name = js(sid, "return document.querySelector('.topnav-user-name').textContent.trim();")
     log.check("student: TopNav shows real name from /auth/me", name == "Rahul Sharma", name)
     me_name = fetch_me_name(sid)
-    log.check("student: in-page GET /auth/me returns the same name", me_name == name,
-              f"me={me_name!r}")
+    log.check(
+        "student: in-page GET /auth/me returns the same name", me_name == name, f"me={me_name!r}"
+    )
     nav = nav_labels(sid)
-    log.check("student: navigation is the student set",
-              nav == ["Dashboard", "Skills", "Careers", "Skill Gap", "Learning Path"], str(nav))
-    log.check("student: no staff nav items",
-              "Students" not in nav and "Analytics" not in nav)
+    log.check(
+        "student: navigation is the student set",
+        nav == ["Dashboard", "Skills", "Careers", "Skill Gap", "Learning Path"],
+        str(nav),
+    )
+    log.check("student: no staff nav items", "Students" not in nav and "Analytics" not in nav)
     eye = eyebrow(sid)
     log.check("student: eyebrow marks the student workspace", "Student workspace" in eye, eye)
     body = body_text(sid)
-    log.check("student: dashboard greeting renders",
-              "Here's your skill snapshot for today." in body)
+    log.check(
+        "student: dashboard greeting renders", "Here's your skill snapshot for today." in body
+    )
     log.check("student: API status online", "API connected" in body)
-    log.check("student: dashboard shows backend skill data (Python from /api/skills)",
-              "Python" in body)
-    log.check("student: no teacher/admin sections rendered",
-              "Teacher dashboard" not in body and "Admin dashboard" not in body
-              and "Teacher workspace" not in body and "Placement Admin workspace" not in body)
-    log.check("student: footer Skills link is active (unchanged behavior)",
-              footer_skill_type(sid) == "button", footer_skill_type(sid))
+    log.check(
+        "student: dashboard shows backend skill data (Python from /api/skills)", "Python" in body
+    )
+    log.check(
+        "student: no teacher/admin sections rendered",
+        "Teacher dashboard" not in body
+        and "Admin dashboard" not in body
+        and "Teacher workspace" not in body
+        and "Placement Admin workspace" not in body,
+    )
+    log.check(
+        "student: footer Skills link is active (unchanged behavior)",
+        footer_skill_type(sid) == "button",
+        footer_skill_type(sid),
+    )
     teacher_status = api_status(sid, "/api/teacher/classrooms")
     admin_status = api_status(sid, "/api/admin/analytics/overview")
-    log.check("student: teacher endpoint blocked (403)", teacher_status == 403,
-              str(teacher_status))
+    log.check("student: teacher endpoint blocked (403)", teacher_status == 403, str(teacher_status))
     log.check("student: admin endpoint blocked (403)", admin_status == 403, str(admin_status))
     shot(sid, "student_dashboard")
 
 
 def verify_teacher(log, sid):
     log.check("teacher: sign-in succeeds", sign_in(sid, "teacher@example.com", DEMO_PASSWORD))
-    wait_for(sid, "return document.querySelector('.topnav-user-name')?.textContent.trim()"
-                  " === 'Priya Menon'", timeout=15)
+    wait_for(
+        sid,
+        "return document.querySelector('.topnav-user-name')?.textContent.trim() === 'Priya Menon'",
+        timeout=15,
+    )
     name = js(sid, "return document.querySelector('.topnav-user-name').textContent.trim();")
     log.check("teacher: TopNav shows real name from /auth/me", name == "Priya Menon", name)
     me_name = fetch_me_name(sid)
-    log.check("teacher: in-page GET /auth/me returns the same name", me_name == name,
-              f"me={me_name!r}")
+    log.check(
+        "teacher: in-page GET /auth/me returns the same name", me_name == name, f"me={me_name!r}"
+    )
     nav = nav_labels(sid)
-    log.check("teacher: navigation is Dashboard + Students only",
-              nav == ["Dashboard", "Students"], str(nav))
+    log.check(
+        "teacher: navigation is Dashboard + Students only",
+        nav == ["Dashboard", "Students"],
+        str(nav),
+    )
     eye = eyebrow(sid)
     log.check("teacher: eyebrow marks the teacher workspace", "Teacher workspace" in eye, eye)
     body = body_text(sid)
-    log.check("teacher: greeting renders",
-              "Your assigned classrooms and the students in them." in body)
+    log.check(
+        "teacher: greeting renders", "Your assigned classrooms and the students in them." in body
+    )
     log.check("teacher: sees assigned classroom from backend", "Demo Classroom" in body)
     log.check("teacher: classroom shows enrolled count", "1 student" in body)
-    log.check("teacher: out-of-role footer link is static text",
-              footer_skill_type(sid) == "static", footer_skill_type(sid))
+    log.check(
+        "teacher: out-of-role footer link is static text",
+        footer_skill_type(sid) == "static",
+        footer_skill_type(sid),
+    )
     shot(sid, "teacher_dashboard")
     check_refresh(log, sid, "teacher")
     log.check("teacher: opens Students roster", click_button(sid, "Students"))
@@ -313,39 +366,58 @@ def verify_teacher(log, sid):
 
 def verify_admin(log, sid):
     log.check("admin: sign-in succeeds", sign_in(sid, "admin@example.com", DEMO_PASSWORD))
-    wait_for(sid, "return document.querySelector('.topnav-user-name')?.textContent.trim()"
-                  " === 'Suresh Rao'", timeout=15)
+    wait_for(
+        sid,
+        "return document.querySelector('.topnav-user-name')?.textContent.trim() === 'Suresh Rao'",
+        timeout=15,
+    )
     name = js(sid, "return document.querySelector('.topnav-user-name').textContent.trim();")
     log.check("admin: TopNav shows real name from /auth/me", name == "Suresh Rao", name)
     me_name = fetch_me_name(sid)
-    log.check("admin: in-page GET /auth/me returns the same name", me_name == name,
-              f"me={me_name!r}")
+    log.check(
+        "admin: in-page GET /auth/me returns the same name", me_name == name, f"me={me_name!r}"
+    )
     nav = nav_labels(sid)
-    log.check("admin: navigation is Dashboard + Analytics only",
-              nav == ["Dashboard", "Analytics"], str(nav))
+    log.check(
+        "admin: navigation is Dashboard + Analytics only",
+        nav == ["Dashboard", "Analytics"],
+        str(nav),
+    )
     eye = eyebrow(sid)
     log.check("admin: eyebrow marks the admin workspace", "Placement Admin workspace" in eye, eye)
     body = body_text(sid)
-    log.check("admin: institution view renders",
-              "Institution-level view across students, teachers, and classrooms." in body)
-    log.check("admin: aggregate classroom list from backend",
-              "Demo Classroom" in body and "1 student" in body)
-    stats = js(sid, "return [...document.querySelectorAll('.stat-card')]"
-                    ".map(c => c.textContent.replace(/\\s+/g, ' ').trim());")
+    log.check(
+        "admin: institution view renders",
+        "Institution-level view across students, teachers, and classrooms." in body,
+    )
+    log.check(
+        "admin: aggregate classroom list from backend",
+        "Demo Classroom" in body and "1 student" in body,
+    )
+    stats = js(
+        sid,
+        "return [...document.querySelectorAll('.stat-card')]"
+        ".map(c => c.textContent.replace(/\\s+/g, ' ').trim());",
+    )
     joined = " | ".join(stats)
-    log.check("admin: aggregate stats show students, teachers, classrooms",
-              any("Student" in s for s in stats) and any("Teacher" in s for s in stats)
-              and any("Classroom" in s for s in stats), joined)
-    log.check("admin: scope stays aggregate — no student names on dashboard",
-              "Rahul Sharma" not in body)
+    log.check(
+        "admin: aggregate stats show students, teachers, classrooms",
+        any("Student" in s for s in stats)
+        and any("Teacher" in s for s in stats)
+        and any("Classroom" in s for s in stats),
+        joined,
+    )
+    log.check(
+        "admin: scope stays aggregate — no student names on dashboard", "Rahul Sharma" not in body
+    )
     shot(sid, "admin_dashboard")
     check_refresh(log, sid, "admin")
     log.check("admin: opens Analytics section", click_button(sid, "Analytics"))
-    wait_for(sid, "return document.body.innerText.includes('Career readiness analytics')",
-             timeout=10)
+    wait_for(
+        sid, "return document.body.innerText.includes('Career readiness analytics')", timeout=10
+    )
     body = body_text(sid)
-    log.check("admin: analytics panel renders aggregates",
-              "Career readiness analytics" in body)
+    log.check("admin: analytics panel renders aggregates", "Career readiness analytics" in body)
     log.check("admin: analytics shows no individual student names", "Rahul Sharma" not in body)
     shot(sid, "admin_analytics")
 
@@ -389,15 +461,25 @@ def test_stale_token_auto_logout(browser_session):
     log = CheckLog()
     sid = browser_session
     log.check("stale token: sign-in succeeds", sign_in(sid, "rahul@example.com", DEMO_PASSWORD))
-    wait_for(sid, "return document.querySelector('.topnav-user-name')?.textContent.trim()"
-                  " === 'Rahul Sharma'", timeout=15)
+    wait_for(
+        sid,
+        "return document.querySelector('.topnav-user-name')?.textContent.trim() === 'Rahul Sharma'",
+        timeout=15,
+    )
     # The mount-time refresh disables the button while busy — wait for it to settle,
     # otherwise the click below is silently ignored and no 401 is ever issued.
-    wait_for(sid, "const b = document.querySelector('.top-actions button.secondary');"
-                  "return b && !b.disabled;", timeout=15)
+    wait_for(
+        sid,
+        "const b = document.querySelector('.top-actions button.secondary');"
+        "return b && !b.disabled;",
+        timeout=15,
+    )
     # Swap in a JWT the API must reject (tampered signature → 401), then trigger a request.
-    js(sid, "localStorage.setItem('edugraph.access_token',"
-            " 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.tampered-signature');")
+    js(
+        sid,
+        "localStorage.setItem('edugraph.access_token',"
+        " 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.tampered-signature');",
+    )
     button = find(sid, ".top-actions button.secondary")
     wd("POST", f"/session/{sid}/element/{button}/click", {})
     bounced = wait_for(sid, "return !!document.querySelector('.landing-header')", timeout=15)

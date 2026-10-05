@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { request } from "./services/api";
 import { getMe } from "./services/authApi";
@@ -277,7 +277,7 @@ function App() {
 
   /* Staff data loads stay role-scoped so a teacher/admin sign-in never calls the
      student endpoints that would answer 403. */
-  function loadStaffData() {
+  const loadStaffData = useCallback(() => {
     if (role === "teacher") {
       return request("/teacher/classrooms").then(rows => { setClassrooms(rows); setApiState("online"); });
     }
@@ -286,13 +286,13 @@ function App() {
         .then(([overview, rooms]) => { setAdminOverview(overview); setAdminClassrooms(rooms); setApiState("online"); });
     }
     return Promise.resolve();
-  }
+  }, [role]);
   useEffect(() => {
     if (!token || role === "student") return;
     loadStaffData().catch(e => { setError(e.message); setApiState("offline"); });
-  }, [token, role]);
+  }, [token, role, loadStaffData]);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setBusy(true); setError(""); setApiState("checking");
     if (role !== "student") {
       try { await loadStaffData(); } catch (e) { setError(e.message); setApiState("offline"); }
@@ -308,8 +308,8 @@ function App() {
     setApiState(results.some(result => result.status === "fulfilled") ? "online" : "offline");
     setLoaded(true);
     setBusy(false);
-  }
-  useEffect(() => { if (token && role === "student") refresh(); }, [token, role]);
+  }, [role, loadStaffData]);
+  useEffect(() => { if (token && role === "student") refresh(); }, [token, role, refresh]);
   useEffect(() => {
     if (role !== "student" || !token) return;
     getSkillGraph().then(setGraph).catch(() => setGraph({ nodes: [], edges: [] }));
@@ -325,7 +325,7 @@ function App() {
     if (role === "student" && token && section === "Curriculum") getCurriculumGaps().then(result => setCurriculumGaps(result.gaps || [])).catch(e => setError(e.message));
   }, [token, section, role]);
 
-  useEffect(() => { if (role === "student" && token && section === "Recommendations") getRecommendations().then(setResources).catch(e => setError(e.message)); }, [token, section]);
+  useEffect(() => { if (role === "student" && token && section === "Recommendations") getRecommendations().then(setResources).catch(e => setError(e.message)); }, [token, section, role]);
 
   /* The career browser scores each card against its real requirement list. That
      is one gap-analysis request per career; a ponytail: N+1 ceiling — the

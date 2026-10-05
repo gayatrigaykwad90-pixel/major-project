@@ -133,11 +133,68 @@ This log records implementation choices for the end-to-end completion pass.
   `GET /admin/analytics/overview` returns `total_students`, `total_teachers`, `total_classrooms`,
   `career_distribution` — exactly the keys the frontend consumes. Cross-role requests returned
   403, missing/garbage tokens 401.
-- **Limitations / NOT VERIFIED:** Docker/Compose startup and the Neo4j graph projection were not
-  executed (unavailable in this environment; seed runs log "Student graph sync skipped"). There is
-  still no admin UI for provisioning roles/classrooms — the seed script and operator/SQL workflow
-  remain the intended mechanism. The browser harness lives in `/tmp` and is not part of the
-  repository. The Refresh button's transient "Updating…" frame was not captured (the refetch
-  resolves too fast), but the settled state was verified for both staff roles.
+- **Limitations / NOT VERIFIED (role-dashboard pass):** Docker/Compose startup and the
+  Neo4j graph projection were not executed (unavailable in this environment; seed runs log
+  "Student graph sync skipped"). There is still no admin UI for provisioning
+  roles/classrooms — the seed script and operator/SQL workflow remain the intended mechanism.
+  The browser harness lives in `/tmp` and is not part of the repository. The Refresh
+  button's transient "Updating…" frame was not captured (the refetch resolves too fast), but
+  the settled state was verified for both staff roles.
 
+## 2026-10-04 — audit remediation (JWT, lint, CI, browser-in-repo, careers)
 
+- **JWT secret fails closed in production, warns in development.** `app/config.py` now rejects
+  empty/placeholder/short secrets; `validate_jwt_secret()` (called from the FastAPI lifespan in
+  `app/main.py`) raises `RuntimeError` when `APP_ENV=production` and logs a one-time warning
+  otherwise, so local SQLite development keeps working. No replacement secret is committed:
+  `backend/.env` stays gitignored, `.env.example` documents generation via
+  `secrets.token_urlsafe(48)`. Covered by `tests/unit/test_jwt_secret_guard.py` (6 tests).
+- **Lint is enforced, not cosmetic.** Backend: Ruff (`ruff.toml`, E4/E7/E9/F/I/B;
+  `requirements-dev.txt` pins `ruff>=0.9,<1.0` with no stray entries). Frontend: ESLint 9 flat
+  config + `react` + `react-hooks` plugins, `npm run lint` clean. Fixes stayed minimal (unused
+  imports, missing newlines, `useCallback`/`useEffect` deps in `App.jsx`); no unrelated rewrites.
+- **CI runs the full gate.** `.github/workflows/ci.yml`: backend job (pip install → best-effort
+  browser-stack boot → `ruff check` → `pytest`) plus frontend job (`npm ci` → `eslint` →
+  `vite build`). Docker/Neo4j are not required in CI (SQLite + graceful graph degradation).
+- **Browser journeys live in the repo.** `tests/browser/test_browser.py` ports the 43-check
+  audit harness into four pytest tests (student 13, teacher 15, admin 15, plus a 401 auto-logout
+  journey): stdlib-only WebDriver client, skip-guards when geckodriver/frontend/backend are
+  absent, screenshots to `$EDUGRAPH_SHOTS_DIR`. The career/skill detail helpers
+  (`careerApi.getCareer`, `skillApi.getSkill`) remain exported and the contract-test allowlist
+  treats the detail routes as referenced — matching the committed HEAD state, which the suite
+  validates green. Genuinely dead files (`SkillGapAnalysisView.jsx`,
+  `common/{Button,ErrorMessage,Loading}.jsx`, `hooks/useCareer.js`) remain removed.
+- **401 ends the session.** `services/api.js` fires a registered handler on 401 for any
+  non-credential call; `AuthContext` wires it to `endSession`, clearing localStorage and
+  returning to the landing page. Login/register 401s never trigger logout. Covered by the new
+  in-repo `test_stale_token_auto_logout` browser journey plus backend expired-token tests.
+- **Login is throttled in-process.** `app/core/rate_limit.py` (stdlib sliding window per client
+  IP, 5 failures/15 min) gates `POST /api/auth/login` with `429 RATE_LIMITED` + `Retry-After`;
+  success resets the key. The in-memory scope is documented in the module docstring and README —
+  multi-worker deployments need shared storage. Covered by unit (fake clock, 6 tests) and
+  integration (HTTP 429 flow, 3 tests) suites.
+- **Expired tokens are covered.** `tests/integration/test_expired_token.py` mints past-`exp`
+  JWTs and asserts `401 INVALID_TOKEN` on protected routes, with a fresh-token control.
+- **API docs match the code.** `docs/api/api-specification.md` is a complete reference (~50
+  endpoints): auth/rate-limit semantics, role matrix, status-code table, full method/path/schema
+  table, and per-group notes. Claims verified: `POST /progress` exists and is idempotent,
+  `careers`/`graph` accept `limit`/`offset`.
+- **Career catalogue is 18 roles.** `scripts/seed_careers.py` grew from 5 to 18 careers with
+  weighted `CareerSkill` edges (same idempotent `get_or_create` pattern); `seed_database.py`
+  aims Rahul at "Data Analyst" with course+project evidence so readiness reports a real
+  "developing" score instead of `not_enough_evidence`. Verified: re-seed is duplicate-free.
+- **Docker config is internally consistent but still unexecuted here.** `docker-compose.yml`,
+  both Dockerfiles, `.env` wiring, and new `.dockerignore` files were reviewed; the runtime
+  (Compose up, Postgres migrations, image builds) remains NOT VERIFIED in this environment and
+  is stated as such in the README.
+
+## Verification notes for the audit-remediation pass
+
+- Full backend suite: **70 passed** (`python -m pytest -p no:cacheprovider`), up from 46 —
+  +6 JWT-guard, +6 rate-limiter unit, +4 expired-token, +3 rate-limit integration, +4 browser
+  journeys (skipped without a live stack), +1 seed test refresh.
+- `ruff check .` clean; `npm run lint` clean; `npm run build` clean (49 modules).
+- Live browser suite against `uvicorn` + `npm run dev` + geckodriver: **4 passed in ~67s**.
+- `git status` was audited file-by-file: working tree holds only the remediation changes above
+  (functional seeds/tests/docs/CI/lint fixes); unrelated formatting-only churn in
+  `backend/app/**` was reverted to HEAD. Nothing committed — awaiting explicit instruction.
