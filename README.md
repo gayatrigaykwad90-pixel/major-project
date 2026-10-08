@@ -119,11 +119,19 @@ rotation. See `.env.example` for all environment variables.
 | `MAX_UPLOAD_BYTES` | `10485760` (10 MB) | Upload size cap |
 | `LOGIN_RATE_LIMIT_ATTEMPTS` | `5` | Failed logins allowed per IP per window (then HTTP 429) |
 | `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `900` | Sliding throttle window |
-| `LLM_API_KEY` (or `OPENAI_API_KEY`) | unset | Enables optional LLM skill-candidate parsing |
+| `LLM_API_KEY` (or `OPENAI_API_KEY`) | unset | Enables the student AI Coach using an OpenAI-compatible chat API |
 | `LLM_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
 | `LLM_MODEL` | `gpt-4o-mini` | Chat model name |
 | `VITE_API_URL` (frontend) | empty (same-origin) | API base URL baked into the SPA build |
 | `VITE_PROXY_TARGET` | `http://localhost:8000` | Vite dev-server proxy target for `/api` |
+
+## AI Coach
+
+The student-only `POST /api/ai/coach` endpoint accepts `{"message":"What should I learn first?"}` and returns an answer, referenced skills, suggested actions, and EduGraph's authoritative `learn_first` item. The backend derives the student from the authenticated account; clients cannot select another student.
+
+The existing OpenAI-compatible `LLMClient` reads `LLM_API_KEY` (or `OPENAI_API_KEY`), `LLM_MODEL` (default `gpt-4o-mini`), and `LLM_BASE_URL` (default `https://api.openai.com/v1`). Configure the real key only in the ignored project-root `.env`; Compose passes it to the backend. Never use a `VITE_*` variable for provider credentials.
+
+The provider receives a minimized summary of the caller's career, skills, gaps, deterministic learning sequence, recommendations, and supported evidence-source types. It does not receive account IDs, evidence row IDs, raw source records, JWTs, or API keys. EduGraph calculates skill scores, readiness, prerequisites, and learning order; the LLM only explains that data. If the provider is not configured or unavailable, the endpoint returns a controlled `503`; ordinary skill analysis, recommendations, and learning paths remain available.
 
 ## Commands quick reference
 

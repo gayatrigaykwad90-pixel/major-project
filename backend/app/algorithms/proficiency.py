@@ -8,6 +8,11 @@ EVIDENCE_WEIGHTS = {
     "projects": 35.0,
     "certifications": 50.0,
     "internships": 60.0,
+    # Teacher-authored assessment of one skill: externally validated *knowledge*,
+    # weighted at the certification tier. strength = percentage/100, so a scored
+    # attempt contributes (50 × score) — an 80% test adds 40, never 80: a single
+    # test is evidence of demonstrated performance, not proof of mastery.
+    "assessments": 50.0,
 }
 DEFAULT_EVIDENCE_WEIGHT = 10.0
 

@@ -18,6 +18,7 @@ import os
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -52,6 +53,23 @@ def missing_stack():
         if reason:
             missing.append(f"{label} -> {reason}")
     return missing
+
+
+def local_llm_key_configured():
+    if os.environ.get("LLM_API_KEY", "").strip() or os.environ.get("OPENAI_API_KEY", "").strip():
+        return True
+    root_env = Path(__file__).resolve().parents[3] / ".env"
+    if not root_env.is_file():
+        return False
+    for line in root_env.read_text().splitlines():
+        key, separator, value = line.partition("=")
+        if (
+            separator
+            and key.strip() in {"LLM_API_KEY", "OPENAI_API_KEY"}
+            and value.strip().strip("\"'")
+        ):
+            return True
+    return False
 
 
 MISSING = missing_stack()
@@ -289,7 +307,7 @@ def verify_student(log, sid):
     nav = nav_labels(sid)
     log.check(
         "student: navigation is the student set",
-        nav == ["Dashboard", "Skills", "Careers", "Skill Gap", "Learning Path"],
+        nav == ["Dashboard", "Skills", "Careers", "Skill Gap", "Learning Path", "AI Coach"],
         str(nav),
     )
     log.check("student: no staff nav items", "Students" not in nav and "Analytics" not in nav)
@@ -297,7 +315,7 @@ def verify_student(log, sid):
     log.check("student: eyebrow marks the student workspace", "Student workspace" in eye, eye)
     body = body_text(sid)
     log.check(
-        "student: dashboard greeting renders", "Here's your skill snapshot for today." in body
+        "student: dashboard greeting renders", "Your dashboard uses your career target" in body
     )
     log.check("student: API status online", "API connected" in body)
     log.check(
@@ -337,16 +355,14 @@ def verify_teacher(log, sid):
     )
     nav = nav_labels(sid)
     log.check(
-        "teacher: navigation is Dashboard + Students only",
-        nav == ["Dashboard", "Students"],
+        "teacher: navigation includes dashboard, students, and assessments",
+        nav == ["Dashboard", "Students", "Assessments"],
         str(nav),
     )
     eye = eyebrow(sid)
     log.check("teacher: eyebrow marks the teacher workspace", "Teacher workspace" in eye, eye)
     body = body_text(sid)
-    log.check(
-        "teacher: greeting renders", "Your assigned classrooms and the students in them." in body
-    )
+    log.check("teacher: greeting renders", "Classroom aggregates and learning signals" in body)
     log.check("teacher: sees assigned classroom from backend", "Demo Classroom" in body)
     log.check("teacher: classroom shows enrolled count", "1 student" in body)
     log.check(
@@ -388,11 +404,11 @@ def verify_admin(log, sid):
     body = body_text(sid)
     log.check(
         "admin: institution view renders",
-        "Institution-level view across students, teachers, and classrooms." in body,
+        "Organization level aggregates across the program." in body,
     )
     log.check(
-        "admin: aggregate classroom list from backend",
-        "Demo Classroom" in body and "1 student" in body,
+        "admin: aggregate career dashboard from backend",
+        "Career readiness aggregates" in body,
     )
     stats = js(
         sid,
@@ -486,4 +502,44 @@ def test_stale_token_auto_logout(browser_session):
     log.check("stale token: 401 auto-logs out to landing page", bounced)
     remaining = js(sid, "return localStorage.getItem('edugraph.access_token');")
     log.check("stale token: rejected token removed from storage", remaining is None, str(remaining))
+    log.assert_all()
+
+
+def test_ai_coach_ui_sends_question_and_shows_safe_provider_fallback(browser_session):
+    """Exercise the actual Coach UI without ever issuing a real provider call."""
+    if local_llm_key_configured():
+        pytest.skip("provider key configured; browser test will not call the external LLM")
+    log = CheckLog()
+    sid = browser_session
+    log.check(
+        "AI Coach: student sign-in succeeds", sign_in(sid, "rahul@example.com", DEMO_PASSWORD)
+    )
+    log.check("AI Coach: opens Coach page", click_button(sid, "AI Coach"))
+    log.check(
+        "AI Coach: question input appears",
+        wait_for(sid, "return !!document.querySelector('#ai-coach-question')"),
+    )
+    log.check(
+        "AI Coach: suggested question submits", click_button(sid, "What should I learn first?")
+    )
+    failed_safely = wait_for(
+        sid,
+        "const e = document.querySelector('.ai-coach-error');"
+        "return !!e && e.textContent.includes('Your skill analysis and learning recommendations are still available.');",
+    )
+    log.check("AI Coach: backend missing-key fallback is shown", failed_safely)
+    question_visible = js(
+        sid,
+        "return document.querySelector('.ai-coach-log')?.innerText.includes('What should I learn first?');",
+    )
+    log.check("AI Coach: submitted question appears in conversation", question_visible)
+    log.check(
+        "AI Coach: no fabricated answer is rendered",
+        not js(sid, "return !!document.querySelector('.ai-coach-message.is-coach');"),
+    )
+    log.check(
+        "AI Coach: retry control appears",
+        bool(js(sid, "return !!document.querySelector('.ai-coach-error button');")),
+    )
+    shot(sid, "ai_coach_unconfigured")
     log.assert_all()

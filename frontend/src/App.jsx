@@ -15,12 +15,10 @@ import Modal from "./components/common/Modal";
 import TopNav, { NAV_ITEMS } from "./components/layout/TopNav";
 import Footer from "./components/layout/Footer";
 import LandingPage from "./components/landing/LandingPage";
-import ReadinessCard from "./components/dashboard/ReadinessCard";
-import SkillAreasCard from "./components/dashboard/SkillAreasCard";
-import TopSkillGaps from "./components/dashboard/TopSkillGaps";
-import RecentActivity from "./components/dashboard/RecentActivity";
-import AiCoachBanner from "./components/dashboard/AiCoachBanner";
-import DashboardShortcuts from "./components/dashboard/DashboardShortcuts";
+import AiCoachPanel from "./components/dashboard/AiCoachPanel";
+import StudentDashboard from "./components/dashboard/StudentDashboard";
+import TeacherDashboard from "./components/dashboard/TeacherDashboard";
+import AdminDashboard from "./components/dashboard/AdminDashboard";
 import SkillGapCard from "./components/dashboard/SkillGapCard";
 import RecommendationCard from "./components/dashboard/RecommendationCard";
 import CareerCard from "./components/career/CareerCard";
@@ -40,15 +38,17 @@ import { greeting, humanize } from "./utils/formatters";
 const ROUTES = {
   dashboard: "Overview", skills: "Skills", careers: "Careers",
   gap: "Skill gaps", path: "Learning path", profile: "Profile",
-  resume: "Resume", recommendations: "Recommendations", progress: "Progress",
+  coach: "AI Coach", resume: "Resume", recommendations: "Recommendations", progress: "Progress",
   curriculum: "Curriculum", whatif: "What if",
-  teacher: "Teacher dashboard", students: "Teacher students",
+  teacher: "Teacher dashboard", students: "Teacher students", assessments: "Teacher assessments",
   admin: "Admin dashboard", adminAnalytics: "Admin analytics",
 };
 const NAV_FOR_SECTION = {
   Overview: "dashboard", Skills: "skills", Careers: "careers",
   "Skill gaps": "gap", "Learning path": "path",
+  "AI Coach": "coach",
   "Teacher dashboard": "teacher", "Teacher students": "students",
+  "Teacher assessments": "assessments",
   "Admin dashboard": "admin", "Admin analytics": "adminAnalytics",
 };
 /* Role-scoped sections: the top nav, footer, and renderer only offer what the
@@ -56,10 +56,10 @@ const NAV_FOR_SECTION = {
    request is re-authorized against the persisted role on the server, so a
    client that bypasses this list still gets 401/403/404 from the backend. */
 const STUDENT_SECTIONS = ["Overview", "Skills", "Careers", "Skill gaps", "Learning path",
-  "Profile", "Resume", "Recommendations", "Progress", "Curriculum", "What if"];
+  "AI Coach", "Profile", "Resume", "Recommendations", "Progress", "Curriculum", "What if"];
 const SECTIONS_FOR_ROLE = {
   student: STUDENT_SECTIONS,
-  teacher: ["Teacher dashboard", "Teacher students"],
+  teacher: ["Teacher dashboard", "Teacher students", "Teacher assessments"],
   placement_admin: ["Admin dashboard", "Admin analytics"],
 };
 const HOME_FOR_ROLE = {
@@ -67,7 +67,7 @@ const HOME_FOR_ROLE = {
 };
 const NAV_FOR_ROLE = {
   student: NAV_ITEMS,
-  teacher: [{ id: "teacher", label: "Dashboard" }, { id: "students", label: "Students" }],
+  teacher: [{ id: "teacher", label: "Dashboard" }, { id: "students", label: "Students" }, { id: "assessments", label: "Assessments" }],
   placement_admin: [{ id: "admin", label: "Dashboard" }, { id: "adminAnalytics", label: "Analytics" }],
 };
 const blankProfile = { university: "", degree: "", graduation_year: "", target_career_id: "" };
@@ -80,6 +80,7 @@ const PAGE_HEAD = {
   Careers: ["Career browser", "Choose a role to compare its required skills with your evidence."],
   "Skill gaps": ["Skill gap analysis", "Requirements for your target role, measured against your evidence."],
   "Learning path": ["Learning path", "A prerequisite-ordered plan — work from the top down."],
+  "AI Coach": ["AI Coach", "Ask questions grounded in your own skills, evidence, career gaps, and learning path."],
   Profile: ["Profile", "Your profile helps EduGraph match curriculum and careers."],
   Resume: ["Resume upload", "PDF and DOCX files up to 10 MB. Suggested skills are reviewed before they are saved."],
   Recommendations: ["Recommendations", "Ranked by how much of each unmet requirement a resource covers."],
@@ -88,6 +89,7 @@ const PAGE_HEAD = {
   "What if": ["What-if simulator", "Test a hypothetical improvement without changing your saved evidence."],
   "Teacher dashboard": ["Dashboard", "Your assigned classrooms and the students in them."],
   "Teacher students": ["Students", "Readiness and guidance notes for students in classrooms you own."],
+  "Teacher assessments": ["Assessments", "Create and manage assessments for your assigned classrooms."],
   "Admin dashboard": ["Dashboard", "Institution-level view across students, teachers, and classrooms."],
   "Admin analytics": ["Placement analytics", "Career-level aggregates — never individual student records."],
 };
@@ -244,8 +246,7 @@ function App() {
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [apiState, setApiState] = useState("checking"), [, setLoaded] = useState(false);
   const [me, setMe] = useState(null);
-  const [classrooms, setClassrooms] = useState([]), [adminOverview, setAdminOverview] = useState(null);
-  const [adminClassrooms, setAdminClassrooms] = useState([]);
+  const [staffDashboard, setStaffDashboard] = useState(null), [studentDashboard, setStudentDashboard] = useState(null);
   const { role } = useMemo(() => claims(token), [token]);
   const allowedSections = useMemo(() => SECTIONS_FOR_ROLE[role] || SECTIONS_FOR_ROLE.student, [role]);
   const [form, setForm] = useState(blankProfile);
@@ -278,13 +279,8 @@ function App() {
   /* Staff data loads stay role-scoped so a teacher/admin sign-in never calls the
      student endpoints that would answer 403. */
   const loadStaffData = useCallback(() => {
-    if (role === "teacher") {
-      return request("/teacher/classrooms").then(rows => { setClassrooms(rows); setApiState("online"); });
-    }
-    if (role === "placement_admin") {
-      return Promise.all([request("/admin/analytics/overview"), request("/admin/analytics/classrooms")])
-        .then(([overview, rooms]) => { setAdminOverview(overview); setAdminClassrooms(rooms); setApiState("online"); });
-    }
+    if (role === "teacher") return request("/teacher/dashboard").then(data => { setStaffDashboard(data); setApiState("online"); });
+    if (role === "placement_admin") return request("/admin/analytics/dashboard").then(data => { setStaffDashboard(data); setApiState("online"); });
     return Promise.resolve();
   }, [role]);
   useEffect(() => {
@@ -298,11 +294,12 @@ function App() {
       try { await loadStaffData(); } catch (e) { setError(e.message); setApiState("offline"); }
       setBusy(false); return;
     }
-    const results = await Promise.allSettled([getReadiness(), getSkills(), getRecommendations(), getProgress()]);
-    if (results[0].status === "fulfilled") setReadiness(results[0].value);
-    if (results[1].status === "fulfilled") setSkills(results[1].value);
-    if (results[2].status === "fulfilled") setResources(results[2].value);
-    if (results[3].status === "fulfilled") setProgress(results[3].value);
+    const results = await Promise.allSettled([request("/student/dashboard"), getReadiness(), getSkills(), getRecommendations(), getProgress()]);
+    if (results[0].status === "fulfilled") setStudentDashboard(results[0].value);
+    if (results[1].status === "fulfilled") setReadiness(results[1].value);
+    if (results[2].status === "fulfilled") setSkills(results[2].value);
+    if (results[3].status === "fulfilled") setResources(results[3].value);
+    if (results[4].status === "fulfilled") setProgress(results[4].value);
     const rejected = results.find(result => result.status === "rejected");
     if (rejected) setError(rejected.reason.message);
     setApiState(results.some(result => result.status === "fulfilled") ? "online" : "offline");
@@ -410,15 +407,9 @@ function App() {
   const openGaps = gapItems.filter(gap => gap.bucket !== "strong");
   const metGaps = gapItems.filter(gap => gap.bucket === "strong");
   const filteredGaps = gapFilter === "met" ? metGaps : gapFilter === "open" ? openGaps : gapItems;
-  const activity = useMemo(() => progress
-    .filter(row => row.updated_at || row.created_at)
-    .map(row => ({ id: row.id, at: row.updated_at || row.created_at, status: row.status, title: resources.find(resource => resource.id === row.resource_id)?.title || `Resource #${row.resource_id ?? "custom"}` }))
-    .sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 6), [progress, resources]);
-
   if (!token) return <LoggedOut />;
 
   const [heading, headingCopy] = PAGE_HEAD[section] || [section, ""];
-  const gapsRoute = profile?.target_career_id ? "gap" : "careers";
 
   return (
     <div className="page">
@@ -448,45 +439,7 @@ function App() {
         {error && <div className="banner error-banner" role="alert">{error}<button type="button" onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
         {notice && <div className="banner success-banner" role="status">{notice}<button type="button" onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
 
-        {isStudent && section === "Overview" && (
-          <>
-            <div className="dashboard-greeting-header">
-              <div className="greeting-text-wrap">
-                <h1>{greeting()}{targetCareer ? `, ${targetCareer.name}` : ""}</h1>
-                <p>Here&apos;s your skill snapshot for today.</p>
-              </div>
-              <div className="dashboard-header-actions">
-                <button type="button" className="secondary" onClick={() => go("resume")}>Update résumé</button>
-                <button type="button" className="primary" onClick={() => go("path")}>My learning path</button>
-              </div>
-            </div>
-
-            <div className="dashboard-top-row">
-              <ReadinessCard readiness={readiness} careerName={targetCareer?.name} skills={skills} progress={progress} />
-              <SkillAreasCard skills={skills} onViewAll={() => go("skills")} />
-            </div>
-
-            <div className="dashboard-middle-row">
-              <TopSkillGaps
-                gaps={openGaps}
-                onFullAnalysis={() => go(gapsRoute)}
-                onAction={() => go("recommendations")}
-              />
-              <RecentActivity activity={activity} />
-            </div>
-
-            <AiCoachBanner
-              skillCount={skills.length}
-              gapCount={openGaps.length}
-              topGap={openGaps[0]?.skill_name}
-              careerName={targetCareer?.name}
-              onSimulate={() => go("whatif")}
-              onAskCoach={() => go("recommendations")}
-            />
-
-            <DashboardShortcuts onNavigate={go} />
-          </>
-        )}
+        {isStudent && section === "Overview" && <StudentDashboard data={studentDashboard} careerName={studentDashboard?.career?.name || targetCareer?.name} skills={skills} readiness={readiness} gaps={openGaps} progress={progress} resources={resources} greeting={greeting()} onNavigate={go}/>}
 
         {isStudent && section === "Profile" && (
           <Panel title="Profile details">
@@ -619,6 +572,8 @@ function App() {
           </Panel>
         )}
 
+        {isStudent && section === "AI Coach" && <AiCoachPanel />}
+
         {isStudent && section === "Progress" && (
           <Panel title="My learning progress" intro="Resources you have started. Update the status as you go.">
             <ProgressTracker progress={progress} resources={resources} onStatusChange={completeProgress} />
@@ -641,38 +596,7 @@ function App() {
           </>
         )}
 
-        {role === "teacher" && section === "Teacher dashboard" && (
-          <>
-            <div className="dashboard-greeting-header">
-              <div className="greeting-text-wrap">
-                <h1>{greeting()}</h1>
-                <p>Your assigned classrooms and the students in them.</p>
-              </div>
-              <div className="dashboard-header-actions">
-                <button type="button" className="primary" onClick={() => go("students")}>View students</button>
-              </div>
-            </div>
-
-            <div className="stat-grid">
-              <article className="stat-card"><span>Classrooms</span><strong>{classrooms.length}</strong></article>
-              <article className="stat-card"><span>Students</span><strong>{classrooms.reduce((total, room) => total + room.student_count, 0)}</strong></article>
-            </div>
-
-            <Panel title="My classrooms" intro="Only classrooms assigned to you appear here.">
-              {classrooms.length ? (
-                <div className="list">
-                  {classrooms.map(room => (
-                    <div className="list-row" key={room.classroom_id}>
-                      <b>{room.name}</b>
-                      <span>{room.student_count} student{room.student_count === 1 ? "" : "s"}</span>
-                      <button className="secondary" onClick={() => go("students")}>View</button>
-                    </div>
-                  ))}
-                </div>
-              ) : <Empty>No classrooms are assigned to you yet. An operator links classrooms to your account.</Empty>}
-            </Panel>
-          </>
-        )}
+        {role === "teacher" && section === "Teacher dashboard" && <TeacherDashboard data={staffDashboard} greeting={greeting()} onNavigate={go}/>}
 
         {role === "teacher" && section === "Teacher students" && (
           <Panel title="Students in your classrooms" intro="Readiness and top gaps come from each student's own evidence; your notes stay between you and the student.">
@@ -680,36 +604,9 @@ function App() {
           </Panel>
         )}
 
-        {role === "placement_admin" && section === "Admin dashboard" && (
-          <>
-            <div className="dashboard-greeting-header">
-              <div className="greeting-text-wrap">
-                <h1>{greeting()}</h1>
-                <p>Institution-level view across students, teachers, and classrooms.</p>
-              </div>
-            </div>
+        {role === "teacher" && section === "Teacher assessments" && <TeacherAssessments onRefresh={refresh}/>}
 
-            <div className="stat-grid">
-              <article className="stat-card"><span>Students</span><strong>{adminOverview?.total_students ?? 0}</strong></article>
-              <article className="stat-card"><span>Teachers</span><strong>{adminOverview?.total_teachers ?? 0}</strong></article>
-              <article className="stat-card"><span>Classrooms</span><strong>{adminOverview?.total_classrooms ?? 0}</strong></article>
-              <article className="stat-card"><span>Career fields</span><strong>{adminOverview?.career_distribution?.length ?? 0}</strong></article>
-            </div>
-
-            <Panel title="Classrooms" intro="Class sizes only — student and teacher names stay with the people who work with them.">
-              {adminClassrooms.length ? (
-                <div className="list">
-                  {adminClassrooms.map(room => (
-                    <div className="list-row" key={room.classroom_id}>
-                      <b>{room.name}</b>
-                      <span>{room.student_count} student{room.student_count === 1 ? "" : "s"}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : <Empty>No classrooms exist yet.</Empty>}
-            </Panel>
-          </>
-        )}
+        {role === "placement_admin" && section === "Admin dashboard" && <AdminDashboard data={staffDashboard} greeting={greeting()}/>}
 
         {role === "placement_admin" && section === "Admin analytics" && (
           <Panel title="Career readiness analytics" intro="Aggregate, career-level figures — never individual student records.">
@@ -787,6 +684,21 @@ function TeacherStudents() {
   );
 }
 
+function TeacherAssessments({ onRefresh }) {
+  const [rows, setRows] = useState([]), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const load = () => request("/teacher/assessments").then(setRows).catch(e => setError(e.message));
+  useEffect(() => { load(); }, []);
+  async function toggle(row) {
+    setBusy(true); setError("");
+    try { await request(`/teacher/assessments/${row.assessment_id}/${row.status === "published" ? "unpublish" : "publish"}`, { method: "POST" }); await load(); onRefresh(); }
+    catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+  return <Panel title="Manage assessments" intro="Assessment data is scoped to your assigned classrooms.">
+    {error && <p className="error">{error}</p>}
+    {rows.length ? <div className="list">{rows.map(row => <div className="list-row" key={row.assessment_id}><div><b>{row.title}</b><small>{row.classroom_name} · {row.skill_name} · {row.question_count} questions</small></div><span>{row.status} · {row.attempt_count} attempts</span><button className="secondary" disabled={busy} onClick={() => toggle(row)}>{row.status === "published" ? "Unpublish" : "Publish"}</button><button className="secondary" onClick={() => request(`/teacher/assessments/${row.assessment_id}/results`).then(result => window.alert(`${result.aggregates.attempted_count} attempted · ${result.aggregates.average_percentage ?? "No score"}% average`)).catch(e => setError(e.message))}>Aggregate results</button></div>)}</div> : <Empty>No assessments yet. Use the teacher assessment API to create one.</Empty>}
+  </Panel>;
+}
+
 function AdminAnalytics() {
   const [rows, setRows] = useState([]), [overview, setOverview] = useState(null), [error, setError] = useState("");
   useEffect(() => {
@@ -814,9 +726,6 @@ function AdminAnalytics() {
 export default function RootApp() {
   return <AuthProvider><App /></AuthProvider>;
 }
-
-
-
 
 
 

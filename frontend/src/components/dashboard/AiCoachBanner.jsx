@@ -1,13 +1,4 @@
-/**
- * Dashboard AI Coach banner. The copy is composed from the student's real skill
- * and gap counts so it never advertises numbers the API did not return.
- */
-export default function AiCoachBanner({ skillCount = 0, gapCount = 0, topGap, careerName, onSimulate, onAskCoach }) {
-  const role = careerName || "your target role";
-  const body = !gapCount
-    ? `Based on your ${skillCount} skills: no open gaps remain for ${role}. Keep your evidence current as it ages.`
-    : `Based on your ${skillCount} skills and ${gapCount} gaps: your fastest path to ${role} is closing ${topGap} first — it is the highest-priority requirement. Review the matched resources to start.`;
-
+export default function AiCoachBanner({ onSimulate, onAskCoach }) {
   return (
     <section className="ai-coach-banner">
       <div className="ai-coach-left">
@@ -21,8 +12,8 @@ export default function AiCoachBanner({ skillCount = 0, gapCount = 0, topGap, ca
           </svg>
         </div>
         <div className="ai-coach-text-wrap">
-          <h4 className="ai-coach-title">AI Coach — Skill-LLM</h4>
-          <p className="ai-coach-body">{body}</p>
+          <h4 className="ai-coach-title">EduGraph AI Coach</h4>
+          <p className="ai-coach-body">Ask about your recorded skills, career gaps, evidence, or what to learn next.</p>
         </div>
       </div>
 

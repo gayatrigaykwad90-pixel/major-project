@@ -1,4 +1,11 @@
 from app.models.audit_log import AuditLog
+from app.models.assessment import (
+    Assessment,
+    AssessmentAnswer,
+    AssessmentAttempt,
+    AssessmentEvent,
+    AssessmentQuestion,
+)
 from app.models.career import CareerRole, CareerSkill
 from app.models.certification import Certification
 from app.models.classroom import Classroom
@@ -21,4 +28,6 @@ __all__ = ["User", "StudentProfile", "Education", "AcademicRecord", "Project", "
            "Internship", "Document", "DocumentProcessingJob", "Skill", "SkillPrerequisite",
            "StudentSkill", "SkillEvidence", "CareerRole", "CareerSkill", "Course", "CourseSkill",
            "CurriculumSubject", "CurriculumSkill", "LearningResource", "ResourceSkill",
-           "Recommendation", "LearningProgress", "AuditLog", "Classroom", "TeacherNote"]
+           "Recommendation", "LearningProgress", "AuditLog", "Classroom", "TeacherNote",
+           "Assessment", "AssessmentQuestion", "AssessmentAttempt", "AssessmentAnswer",
+           "AssessmentEvent"]

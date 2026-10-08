@@ -1,6 +1,6 @@
 """Confidence rewards independent evidence types, not repeated self-claims."""
-SUPPORTED_SOURCES = {"courses", "projects", "certifications", "internships"}
-DIVERSITY_BASE_SCORES = {0: 10.0, 1: 35.0, 2: 65.0, 3: 85.0, 4: 95.0}
+SUPPORTED_SOURCES = {"courses", "projects", "certifications", "internships", "assessments"}
+DIVERSITY_BASE_SCORES = {0: 10.0, 1: 35.0, 2: 65.0, 3: 85.0, 4: 95.0, 5: 97.0}
 REPEAT_EVIDENCE_BONUS = 15.0
 
 def score(evidence_rows) -> float:

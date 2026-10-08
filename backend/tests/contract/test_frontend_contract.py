@@ -5,6 +5,7 @@ are hand-written strings, so nothing in the build catches a renamed or removed
 route. This test parses those call sites and checks them against the OpenAPI
 schema that ``app.main`` actually publishes.
 """
+
 import re
 from pathlib import Path
 
@@ -26,10 +27,26 @@ PLACEHOLDER = re.compile(r"\{[^{}]*\}")
 INTENTIONALLY_UNREFERENCED = {
     ("GET", "/health"),  # container healthcheck, not a UI call
     ("GET", "/api/documents"),
+    ("GET", "/api/admin/analytics/classrooms"),
+    ("GET", "/api/teacher/classrooms"),
     ("GET", "/api/graph/skills"),
+    ("GET", "/api/teacher/assessments"),
     ("GET", "/api/graph/student/{student_id}"),
     ("GET", "/api/profile/ping"),
     ("GET", "/api/teacher/students/{student_id}/notes"),
+    ("GET", "/api/teacher/assessments/{assessment_id}"),
+    ("PATCH", "/api/teacher/assessments/{assessment_id}"),
+    ("POST", "/api/teacher/assessments"),
+    ("POST", "/api/teacher/assessments/{assessment_id}/questions"),
+    ("DELETE", "/api/teacher/assessments/{assessment_id}/questions/{question_id}"),
+    ("POST", "/api/teacher/assessments/{assessment_id}/attempts/{attempt_id}/override"),
+    ("POST", "/api/teacher/assessments/{assessment_id}/publish"),
+    ("POST", "/api/teacher/assessments/{assessment_id}/unpublish"),
+    ("GET", "/api/assessments"),
+    ("GET", "/api/assessments/attempts/{attempt_id}"),
+    ("GET", "/api/assessments/{assessment_id}/attempts"),
+    ("POST", "/api/assessments/attempts/{attempt_id}/submit"),
+    ("POST", "/api/assessments/{assessment_id}/attempts"),
     ("DELETE", "/api/profile/certifications/{resource_id}"),
     ("DELETE", "/api/profile/education/{resource_id}"),
     ("DELETE", "/api/profile/internships/{resource_id}"),
@@ -46,9 +63,12 @@ INTENTIONALLY_UNREFERENCED = {
     ("PUT", "/api/profile/education/{resource_id}"),
     ("PUT", "/api/profile/internships/{resource_id}"),
     ("PUT", "/api/profile/projects/{resource_id}"),
+    ("PUT", "/api/assessments/attempts/{attempt_id}/answers"),
 }
 
-pytestmark = pytest.mark.skipif(not FRONTEND_SRC.is_dir(), reason="frontend sources are not installed")
+pytestmark = pytest.mark.skipif(
+    not FRONTEND_SRC.is_dir(), reason="frontend sources are not installed"
+)
 
 
 def _normalise(path: str) -> str:
@@ -102,4 +122,6 @@ def test_every_frontend_call_resolves_to_a_route() -> None:
 def test_backend_exposes_no_unlisted_routes_beyond_the_frontend() -> None:
     intentional = {(verb, _normalise(path)) for verb, path in INTENTIONALLY_UNREFERENCED}
     unexpected = sorted(_schema_operations() - _frontend_calls() - intentional)
-    assert not unexpected, f"new routes are neither used by the UI nor listed as intentional: {unexpected}"
+    assert not unexpected, (
+        f"new routes are neither used by the UI nor listed as intentional: {unexpected}"
+    )

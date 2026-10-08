@@ -8,6 +8,7 @@ export const NAV_ITEMS = [
   { id: "careers", label: "Careers" },
   { id: "gap", label: "Skill Gap" },
   { id: "path", label: "Learning Path" },
+  { id: "coach", label: "AI Coach" },
 ];
 
 export default function TopNav({ active, onNavigate, user, onSignOut, items = NAV_ITEMS }) {

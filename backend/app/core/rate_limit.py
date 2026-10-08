@@ -4,14 +4,15 @@ Stdlib only (``time`` + ``threading``) — no Redis, no extra dependencies.
 State lives in this process, which matches the single-uvicorn-process setup
 the project ships with; a multi-worker deployment would need shared storage.
 """
+
 import threading
 import time
 
 from app.config import settings
 
 
-class LoginRateLimiter:
-    """Counts failed attempts per key (client IP) inside a sliding window."""
+class SlidingWindowRateLimiter:
+    """Counts attempts per key inside a sliding window."""
 
     def __init__(self, attempts: int, window_seconds: int, clock=time.time):
         self.attempts = attempts
@@ -38,11 +39,14 @@ class LoginRateLimiter:
                 return None
             return max(1, int(hits[0] + self.window_seconds - now))
 
-    def record_failure(self, key: str) -> None:
+    def record_attempt(self, key: str) -> None:
         with self._lock:
             now = self._clock()
             self._pruned(key, now)
             self._failures.setdefault(key, []).append(now)
+
+    def record_failure(self, key: str) -> None:
+        self.record_attempt(key)
 
     def reset(self, key: str) -> None:
         with self._lock:
@@ -53,7 +57,11 @@ class LoginRateLimiter:
             self._failures.clear()
 
 
-login_rate_limiter = LoginRateLimiter(
+LoginRateLimiter = SlidingWindowRateLimiter
+
+login_rate_limiter = SlidingWindowRateLimiter(
     attempts=settings.login_rate_limit_attempts,
     window_seconds=settings.login_rate_limit_window_seconds,
 )
+
+ai_coach_rate_limiter = SlidingWindowRateLimiter(attempts=10, window_seconds=60)

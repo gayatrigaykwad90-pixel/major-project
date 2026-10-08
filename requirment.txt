@@ -1,0 +1,141 @@
+EDUGRAPH TECHNICAL REQUIREMENTS
+================================
+
+Purpose
+-------
+This document lists the technical requirements for building, configuring, and
+running EduGraph. It describes the current project implementation. It is not a
+Python dependency list; Python package dependencies are listed in
+backend/requirements.txt.
+
+1. TECHNOLOGY STACK
+-------------------
+- Frontend: React 18, JavaScript, Vite, and CSS.
+- Backend: Python 3.12, FastAPI, and Uvicorn.
+- Relational database: PostgreSQL 16 for Docker Compose deployments.
+- Local/test database: SQLite is supported through SQLAlchemy.
+- ORM and migrations: SQLAlchemy 2 and Alembic.
+- Optional graph database: Neo4j 5 Community.
+- Optional semantic skill matching: sentence-transformers using MiniLM.
+- Optional AI Coach provider: an OpenAI-compatible chat API.
+- Production edge proxy and TLS: Caddy 2.
+- Container orchestration: Docker Compose.
+
+2. RUNTIME REQUIREMENTS
+-----------------------
+- Backend services shall run in Python 3.12 environments.
+- Frontend dependencies shall be installed with npm ci using the project lockfile
+  and a Node.js 22 runtime.
+- The frontend shall be buildable with Vite for production and runnable using
+  the Vite development server.
+- Docker Compose shall provide the supported local multi-service environment.
+- The default development stack consists of PostgreSQL, backend, and frontend.
+- Neo4j is optional and is started through docker-compose.neo4j.yml.
+
+3. API AND APPLICATION INTERFACES
+---------------------------------
+- The backend shall provide a JSON HTTP API under /api.
+- The backend shall provide a health endpoint at /health.
+- The API shall validate request and response data using Pydantic schemas.
+- Request validation errors shall return HTTP 422 with a structured response.
+- Interactive API documentation shall be available at /docs in development.
+- The frontend shall send JWT bearer tokens for protected API requests.
+- The development frontend shall proxy /api requests to the backend through
+  VITE_PROXY_TARGET.
+- Résumé uploads shall support PDF and DOCX formats and be limited by
+  MAX_UPLOAD_BYTES (10 MiB by default).
+
+4. DATA AND STORAGE
+-------------------
+- PostgreSQL is the persistent source of truth in normal Docker Compose use.
+- SQLAlchemy shall support SQLite for local development and testing.
+- Database schema changes shall be versioned and applied using Alembic.
+- PostgreSQL data shall be kept in a persistent Docker volume.
+- Uploaded documents shall be stored under UPLOAD_DIR; production deployments
+  shall persist this directory.
+- Catalogue and demo data shall be initialized using idempotent seed scripts.
+- Neo4j shall contain derived graph data; it shall not replace relational data.
+
+5. SECURITY AND PRIVACY
+-----------------------
+- Passwords shall be stored as salted password hashes, never plaintext.
+- JWT signing shall use JWT_SECRET; access tokens last 60 minutes by default.
+- In production, startup shall fail if JWT_SECRET is empty, a known placeholder,
+  or shorter than 32 characters.
+- Authentication and authorization shall be enforced on the server for every
+  protected request.
+- Student operations shall be restricted to the authenticated student's own
+  records.
+- Teacher access shall be limited to students in classrooms assigned to that
+  teacher.
+- Placement administrator analytics shall contain aggregate data only and shall
+  not disclose student-level identifiers, names, notes, or evidence records.
+- Login shall be rate limited by client IP: five failed attempts per 900 seconds
+  by default.
+- Secrets and provider credentials shall be supplied through environment
+  configuration and shall not be committed or embedded in frontend code.
+- AI provider requests shall not include credentials, JWTs, account identifiers,
+  or raw evidence records.
+
+6. OPTIONAL SERVICE BEHAVIOR
+----------------------------
+- If Neo4j is unavailable, the API shall remain available and graph operations
+  shall return a controlled empty result.
+- If embedding dependencies or the MiniLM model are unavailable, skill matching
+  shall fall back to deterministic behavior where supported.
+- If the AI provider is unset or unavailable, AI Coach requests shall return a
+  controlled service error; core analysis features shall remain available.
+- Career scoring, readiness, recommendations, and learning paths shall not
+  require an LLM provider.
+
+7. NETWORK PORTS AND DEPLOYMENT
+-------------------------------
+- Development API: port 8000.
+- Development frontend: port 5173.
+- PostgreSQL: port 5432.
+- Optional Neo4j browser: port 7474.
+- Optional Neo4j Bolt protocol: port 7687.
+- Production public HTTP and HTTPS traffic shall enter through Caddy on ports
+  80 and 443.
+- Production shall use non-placeholder credentials, persistent database and
+  upload storage, and TLS at the public edge.
+- Services shall expose health checks and production containers shall restart
+  unless explicitly stopped.
+
+8. CONFIGURATION VARIABLES
+--------------------------
+- APP_ENV: runtime environment; production enables strict JWT secret checks.
+- DATABASE_URL: SQLAlchemy database connection string.
+- JWT_SECRET: JWT signing secret.
+- ACCESS_TOKEN_MINUTES: access-token lifetime.
+- UPLOAD_DIR: document storage directory.
+- MAX_UPLOAD_BYTES: upload size limit.
+- LOGIN_RATE_LIMIT_ATTEMPTS and LOGIN_RATE_LIMIT_WINDOW_SECONDS: login throttle.
+- NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD: optional Neo4j connection settings.
+- LLM_API_KEY or OPENAI_API_KEY, LLM_BASE_URL, LLM_MODEL: optional AI provider.
+- VITE_API_URL: optional API base URL for frontend builds.
+- VITE_PROXY_TARGET: Vite development proxy destination.
+
+The root .env.example documents Docker Compose settings. Local backend settings
+may be read from backend/.env. Secret-bearing environment files must not be
+committed to version control.
+
+9. ACCEPTANCE CRITERIA
+---------------------
+- Frontend and backend start or build using the supported runtimes and declared
+  dependencies.
+- The API responds at /health and serves its /api routes.
+- Alembic can create or upgrade the database schema.
+- Data persists across PostgreSQL container restarts.
+- Protected endpoints enforce authentication and the defined role/data scopes.
+- Production startup rejects insecure JWT secrets.
+- Optional Neo4j, embedding, and LLM failures do not disable unrelated core
+  functionality.
+- Upload size limits and persistent production upload storage are respected.
+- Docker health checks report the readiness of configured services.
+
+Related project specifications:
+- docs/TECHNICAL_REQUIREMENTS.md
+- docs/REQUIREMENTS.md
+- docs/SRS.md
+- docs/api/api-specification.md

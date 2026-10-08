@@ -7,7 +7,7 @@ same schema is available interactively at `/docs` (Swagger UI) and
 `/openapi.json`.
 
 The endpoint table below is generated from the FastAPI route dependencies,
-so it always matches the code: **50 endpoints**.
+so it always matches the code: **51 operations**.
 
 ## Authentication
 
@@ -32,7 +32,7 @@ so it always matches the code: **50 endpoints**.
 
 | Role | Access |
 | --- | --- |
-| `student` | Student-scoped endpoints (profile, documents, skills, graph, analysis, progress, curriculum). Every record is joined to the caller's own profile — other students' data is never returned. |
+| `student` | Student-scoped endpoints (profile, documents, skills, graph, analysis, progress, curriculum, AI Coach). Every record is joined to the caller's own profile — other students' data is never returned. |
 | `teacher` | `/api/teacher/*`. Students are reachable only through classrooms owned by the authenticated teacher. |
 | `placement_admin` | `/api/admin/analytics/*`. Career-grouped aggregates only — no student IDs, names, individual readiness scores, notes, or raw skill records. |
 | *(any role)* | `GET /api/auth/me`, `GET /api/careers*`, `GET /api/graph/skills` |
@@ -58,9 +58,10 @@ Error bodies use a flat shape:
 | 404 | `NOT_FOUND` | Unknown id |
 | 409 | `EMAIL_EXISTS` | Registering with an existing email |
 | 422 | *(FastAPI validation list, no `error_code`)* | Malformed request body |
-| 429 | `RATE_LIMITED` | Too many failed logins (see below) |
+| 429 | `RATE_LIMITED` | Login or AI Coach rate limit exceeded |
+| 503 | `AI_COACH_UNAVAILABLE` | Optional AI Coach provider is missing or unavailable |
 
-## Login rate limiting
+## Rate limiting
 
 - Failed logins are counted **per client IP** in a sliding window:
   `LOGIN_RATE_LIMIT_ATTEMPTS` (default **5**) attempts per
@@ -70,6 +71,8 @@ Error bodies use a flat shape:
   IP's counter.
 - State is in-process (stdlib only), matching the single-uvicorn-process
   deployment; a multi-worker deployment would need shared storage.
+- AI Coach requests are limited to **10 per authenticated student per minute**.
+  This is also in-process; multi-worker deployments need shared storage.
 
 ## Pagination
 
@@ -86,6 +89,7 @@ or the required role. Request/response columns name the Pydantic schema
 | `GET /api/admin/analytics/careers` | placement_admin | `-` | `-` | 200 |
 | `GET /api/admin/analytics/classrooms` | placement_admin | `-` | `-` | 200 |
 | `GET /api/admin/analytics/overview` | placement_admin | `-` | `-` | 200 |
+| `POST /api/ai/coach` | student | `CoachRequest` | `CoachResponse` | 200 |
 | `POST /api/auth/login` | public | `LoginRequest` | `TokenResponse` | 200 |
 | `GET /api/auth/me` | authenticated | `-` | `-` | 200 |
 | `POST /api/auth/register` | public | `RegisterRequest` | `TokenResponse` | 201 |
@@ -136,6 +140,18 @@ or the required role. Request/response columns name the Pydantic schema
 
 ## Endpoint group notes
 
+- **AI Coach** — `POST /api/ai/coach` accepts `{"message":"..."}` and
+  returns `{answer, learn_first, referenced_skills, suggested_actions}`.
+  The route requires the `student` role and derives all context from the
+  authenticated user's own profile. It returns `503 AI_COACH_UNAVAILABLE`
+  when the optional provider is missing, times out, fails, or returns an
+  invalid response; deterministic analysis endpoints continue to work.
+  Configure `LLM_API_KEY` (or `OPENAI_API_KEY`), optional `LLM_MODEL`, and
+  optional `LLM_BASE_URL` in the ignored root `.env`. Only normalized,
+  minimal student context is sent to the provider; no identifiers, raw
+  evidence records, JWTs, or provider credentials are included. EduGraph's
+  deterministic scoring and prerequisite-aware learning order remain the
+  source of truth; the LLM only explains them.
 - **Documents** — `POST /api/documents/upload` takes a multipart body with
   field `file`. The `DocumentResponse` embeds an optional `job`
   (`{id, status, extracted_text, error_message}`) describing asynchronous

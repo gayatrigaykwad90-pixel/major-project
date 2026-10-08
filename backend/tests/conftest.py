@@ -5,6 +5,7 @@ first imported, and pytest imports this file before collecting test modules, so
 setting the variables here keeps every run isolated from the developer database
 in ``backend/edugraph.db``.
 """
+
 import os
 import shutil
 import tempfile
@@ -28,7 +29,14 @@ def client():
     """A TestClient with lifespan applied (same startup path as uvicorn)."""
     from fastapi.testclient import TestClient
 
+    from app.graph import graph_builder
     from app.main import app
+
+    # Dashboard and API contract tests exercise SQL-backed behavior. Avoid a
+    # network connectivity timeout against the intentionally unavailable test
+    # Neo4j URI; graph projections already have an offline fallback.
+    graph_builder.initialize_schema = lambda: False
+    graph_builder.sync_student_skills = lambda _db, _student_id: False
 
     with TestClient(app) as test_client:
         yield test_client
@@ -37,17 +45,28 @@ def client():
 def register(client, *, full_name: str = "Test Student", email: str | None = None) -> dict:
     """Create a student account and return its email plus auth headers."""
     email = email or f"{uuid4().hex}@example.com"
-    response = client.post("/api/auth/register", json={
-        "email": email, "password": PASSWORD, "full_name": full_name,
-    })
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "email": email,
+            "password": PASSWORD,
+            "full_name": full_name,
+        },
+    )
     assert response.status_code == 201, response.text
-    return {"email": email, "headers": {"Authorization": f"Bearer {response.json()['access_token']}"}}
+    return {
+        "email": email,
+        "headers": {"Authorization": f"Bearer {response.json()['access_token']}"},
+    }
 
 
 def login(client, email: str) -> dict:
     response = client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
     assert response.status_code == 200, response.text
-    return {"email": email, "headers": {"Authorization": f"Bearer {response.json()['access_token']}"}}
+    return {
+        "email": email,
+        "headers": {"Authorization": f"Bearer {response.json()['access_token']}"},
+    }
 
 
 def promote(email: str, role: str) -> None:
@@ -102,32 +121,57 @@ def reference_data():
 
     with SessionLocal() as db:
         skills = {
-            name: get_or_create(db, Skill, name=name, defaults={"category": category, "aliases": []})
-            for name, category in [("Python", "technical"), ("FastAPI", "technical"),
-                                   ("PostgreSQL", "technical"), ("Docker", "technical")]
+            name: get_or_create(
+                db, Skill, name=name, defaults={"category": category, "aliases": []}
+            )
+            for name, category in [
+                ("Python", "technical"),
+                ("FastAPI", "technical"),
+                ("PostgreSQL", "technical"),
+                ("Docker", "technical"),
+            ]
         }
-        career = get_or_create(db, CareerRole, name="Contract Backend Engineer",
-                               defaults={"description": "Career fixture for API contract tests"})
+        career = get_or_create(
+            db,
+            CareerRole,
+            name="Contract Backend Engineer",
+            defaults={"description": "Career fixture for API contract tests"},
+        )
         for name, importance in [("Python", 0.9), ("FastAPI", 0.8), ("PostgreSQL", 0.7)]:
-            get_or_create(db, CareerSkill, career_id=career.id, skill_id=skills[name].id,
-                          defaults={"importance": importance, "target_proficiency": importance})
-        resource = get_or_create(db, LearningResource, title="Contract FastAPI Foundations", defaults={
-            "url": "https://example.com/fastapi-foundations",
-            "resource_type": "course",
-            "description": "Build and deploy a FastAPI service.",
-        })
+            get_or_create(
+                db,
+                CareerSkill,
+                career_id=career.id,
+                skill_id=skills[name].id,
+                defaults={"importance": importance, "target_proficiency": importance},
+            )
+        resource = get_or_create(
+            db,
+            LearningResource,
+            title="Contract FastAPI Foundations",
+            defaults={
+                "url": "https://example.com/fastapi-foundations",
+                "resource_type": "course",
+                "description": "Build and deploy a FastAPI service.",
+            },
+        )
         get_or_create(db, ResourceSkill, resource_id=resource.id, skill_id=skills["FastAPI"].id)
-        course = get_or_create(db, Course, name="Contract Backend Systems",
-                               defaults={"provider": "EduGraph Academy"})
+        course = get_or_create(
+            db, Course, name="Contract Backend Systems", defaults={"provider": "EduGraph Academy"}
+        )
         get_or_create(db, CourseSkill, course_id=course.id, skill_id=skills["Python"].id)
         # Curriculum coverage is a separate table pair; a university-less subject
         # applies to every student, which lets a test prove coverage is excluded.
-        subject = get_or_create(db, CurriculumSubject, name="Contract Programming Core",
-                                defaults={"university": None})
+        subject = get_or_create(
+            db, CurriculumSubject, name="Contract Programming Core", defaults={"university": None}
+        )
         get_or_create(db, CurriculumSkill, subject_id=subject.id, skill_id=skills["Python"].id)
         db.commit()
-        return {"career_id": career.id, "resource_id": resource.id,
-                "skill_ids": {name: skill.id for name, skill in skills.items()}}
+        return {
+            "career_id": career.id,
+            "resource_id": resource.id,
+            "skill_ids": {name: skill.id for name, skill in skills.items()},
+        }
 
 
 @pytest.fixture()
@@ -139,19 +183,43 @@ def targeted_student(client, student, reference_data):
     from app.models import SkillEvidence, StudentProfile, StudentSkill
 
     profile = client.get("/api/profile", headers=student["headers"]).json()
-    updated = client.put("/api/profile", headers=student["headers"], json={
-        "university": "Test University", "degree": "B.Tech CSE",
-        "graduation_year": 2027, "target_career_id": reference_data["career_id"],
-    })
+    updated = client.put(
+        "/api/profile",
+        headers=student["headers"],
+        json={
+            "university": "Test University",
+            "degree": "B.Tech CSE",
+            "graduation_year": 2027,
+            "target_career_id": reference_data["career_id"],
+        },
+    )
     assert updated.status_code == 200, updated.text
+    profile = updated.json()
     python_id = reference_data["skill_ids"]["Python"]
     with SessionLocal() as db:
-        student_profile = db.scalar(select(StudentProfile).where(StudentProfile.user_id == profile["user_id"]))
+        student_profile = db.scalar(
+            select(StudentProfile).where(StudentProfile.user_id == profile["user_id"])
+        )
         # proficiency/confidence are stored as percentages (0-100); freshness decays 0-1.
-        db.add(StudentSkill(student_id=student_profile.id, skill_id=python_id, proficiency=90.0,
-                            confidence=90.0, freshness=0.9, status="evidence_supported"))
-        db.add(SkillEvidence(student_id=student_profile.id, skill_id=python_id,
-                             source_table="projects", source_id=student_profile.id, strength=0.9))
+        db.add(
+            StudentSkill(
+                student_id=student_profile.id,
+                skill_id=python_id,
+                proficiency=90.0,
+                confidence=90.0,
+                freshness=0.9,
+                status="evidence_supported",
+            )
+        )
+        db.add(
+            SkillEvidence(
+                student_id=student_profile.id,
+                skill_id=python_id,
+                source_table="projects",
+                source_id=student_profile.id,
+                strength=0.9,
+            )
+        )
         db.commit()
         return {**student, "profile_id": student_profile.id, "profile": profile}
 
