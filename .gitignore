@@ -37,6 +37,7 @@ frontend/dist/
 Thumbs.db
 
 # Local editor/agent configuration and temporary smoke test
-.clinerules/
+.clinerules/*
+!.clinerules/00-project-workflow.md
 frontend/src/__smoke_entry.jsx
 

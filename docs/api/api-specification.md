@@ -93,6 +93,14 @@ or the required role. Request/response columns name the Pydantic schema
 | `POST /api/auth/login` | public | `LoginRequest` | `TokenResponse` | 200 |
 | `GET /api/auth/me` | authenticated | `-` | `-` | 200 |
 | `POST /api/auth/register` | public | `RegisterRequest` | `TokenResponse` | 201 |
+| `GET /api/assessments` | student | `-` | `list[dict]` | 200 |
+| `GET /api/assessments/attempts/{attempt_id}` | student | `-` | `dict` | 200 |
+| `GET /api/assessments/attempts/{attempt_id}/events` | student | `-` | `dict` | 200 |
+| `POST /api/assessments/attempts/{attempt_id}/events` | student | `AttemptEventCreate` | `dict` | 201 |
+| `PUT /api/assessments/attempts/{attempt_id}/answers` | student | `SaveAnswersRequest` | `dict` | 200 |
+| `POST /api/assessments/attempts/{attempt_id}/submit` | student | `SubmitAttemptRequest` | `dict` | 200 |
+| `GET /api/assessments/{assessment_id}/attempts` | student | `-` | `list[dict]` | 200 |
+| `POST /api/assessments/{assessment_id}/attempts` | student | `-` | `dict` | 201 |
 | `GET /api/careers` | authenticated | `-` | `list[CareerResponse]` | 200 |
 | `GET /api/careers/{career_id}` | authenticated | `-` | `CareerResponse` | 200 |
 | `GET /api/curriculum-gap` | student | `-` | `CurriculumGapResponse` | 200 |
@@ -130,6 +138,17 @@ or the required role. Request/response columns name the Pydantic schema
 | `POST /api/skills/commit` | student | `SkillExtractionCommitRequest` | `list[StudentSkillResponse]` | 200 |
 | `POST /api/skills/extract` | student | `SkillExtractionRequest` | `list[SkillExtractionCandidate]` | 200 |
 | `GET /api/skills/{skill_id}` | student | `-` | `StudentSkillDetail` | 200 |
+| `GET /api/teacher/assessments` | teacher | `-` | `list[dict]` | 200 |
+| `POST /api/teacher/assessments` | teacher | `AssessmentCreate` | `dict` | 201 |
+| `GET /api/teacher/assessments/{assessment_id}` | teacher | `-` | `dict` | 200 |
+| `PATCH /api/teacher/assessments/{assessment_id}` | teacher | `AssessmentUpdate` | `dict` | 200 |
+| `POST /api/teacher/assessments/{assessment_id}/questions` | teacher | `QuestionCreate` | `dict` | 201 |
+| `DELETE /api/teacher/assessments/{assessment_id}/questions/{question_id}` | teacher | `-` | `-` | 204 |
+| `POST /api/teacher/assessments/{assessment_id}/publish` | teacher | `-` | `dict` | 200 |
+| `POST /api/teacher/assessments/{assessment_id}/unpublish` | teacher | `-` | `dict` | 200 |
+| `GET /api/teacher/assessments/{assessment_id}/results` | teacher | `-` | `dict` | 200 |
+| `GET /api/teacher/assessments/{assessment_id}/attempts/{attempt_id}/events` | teacher | `-` | `dict` | 200 |
+| `POST /api/teacher/assessments/{assessment_id}/attempts/{attempt_id}/override` | teacher | `OverrideRequest` | `dict` | 200 |
 | `GET /api/teacher/classrooms` | teacher | `-` | `-` | 200 |
 | `GET /api/teacher/students` | teacher | `-` | `-` | 200 |
 | `GET /api/teacher/students/{student_id}` | teacher | `-` | `-` | 200 |
@@ -182,6 +201,26 @@ or the required role. Request/response columns name the Pydantic schema
   server joins each requested student through a classroom owned by the
   authenticated teacher, so a student outside that classroom is not
   accessible (`403`/empty as applicable).
+- **Assessments** — teachers author `Assessment` drafts (title, skill,
+  classroom, duration, `passing_score`), attach `multiple_choice` /
+  `true_false` questions, and publish. Students see only published
+  assessments for their own enrolled classroom. `POST /{id}/attempts`
+  resumes an in-progress attempt or opens the next one; answers autosave
+  via `PUT .../answers`. Submission is graded deterministically
+  (no ML/LLM) and folded into the existing evidence → proficiency →
+  readiness pipeline. A duplicate submit answers `409
+  ATTEMPT_ALREADY_SUBMITTED`; the stored result stays recoverable via
+  `GET /api/assessments/attempts/{attempt_id}`. Exam-mode policy
+  (`fullscreen_required`, `tab_switch_monitoring`, `max_violations`) is
+  teacher-configured and server-enforced: the browser reports
+  `TAB_SWITCH` / `WINDOW_BLUR` / `FULLSCREEN_EXIT` / `FOCUS_RETURN`
+  events, but ownership, counts, and violation totals are re-derived
+  from persisted rows on every call — reaching `max_violations` flags
+  the attempt for teacher review and never deletes answers or the grade.
+  Teachers read per-attempt events at
+  `GET /api/teacher/assessments/{id}/attempts/{attempt_id}/events` and
+  may record an auditable override (automated score preserved) via
+  `POST .../override`.
 - **Admin** — all admin endpoints require `placement_admin` and must use
   career-grouped aggregate queries: per-career target-student counts,
   average readiness and common missing skills (`/careers`); institution

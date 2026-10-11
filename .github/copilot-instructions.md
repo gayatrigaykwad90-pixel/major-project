@@ -1,0 +1,1 @@
+Before acting on any task in this repository, read the root `AGENTS.md` and follow its project-first workflow. Check for more-specific guidance in the affected directory and read `.clinerules/ponytail.md` when it is available. Preserve existing user changes; do not begin edits until you understand the relevant code path and a focused validation check.

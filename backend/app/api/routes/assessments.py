@@ -4,7 +4,11 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import require_role
 from app.models.user import User
-from app.schemas.assessment import SaveAnswersRequest, SubmitAttemptRequest
+from app.schemas.assessment import (
+    AttemptEventCreate,
+    SaveAnswersRequest,
+    SubmitAttemptRequest,
+)
 from app.services import assessment_service
 
 router = APIRouter(prefix="/assessments", tags=["assessments"])
@@ -42,6 +46,23 @@ def save_answers(attempt_id: int, payload: SaveAnswersRequest, db: Session = Dep
     return assessment_service.save_answers(
         db, user.id, attempt_id,
         [entry.model_dump() for entry in payload.answers],
+    )
+
+
+@router.get("/attempts/{attempt_id}/events")
+def attempt_event_history(attempt_id: int, db: Session = Depends(get_db),
+                          user: User = Depends(require_role("student"))):
+    """Authoritative violation count plus the attempt's event history."""
+    return assessment_service.attempt_events(db, user.id, attempt_id)
+
+
+@router.post("/attempts/{attempt_id}/events", status_code=201)
+def record_attempt_event(attempt_id: int, payload: AttemptEventCreate,
+                         db: Session = Depends(get_db),
+                         user: User = Depends(require_role("student"))):
+    """Append one exam-mode signal; count is always re-derived server-side."""
+    return assessment_service.record_attempt_event(
+        db, user.id, attempt_id, payload.event_type, payload.detail,
     )
 
 

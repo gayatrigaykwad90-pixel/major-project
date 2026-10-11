@@ -358,7 +358,7 @@ def _questions(db: Session, assessment_id: int) -> list[AssessmentQuestion]:
                       .order_by(AssessmentQuestion.position, AssessmentQuestion.id)).all()
 
 
-def _attempt_payload(attempt: AssessmentAttempt, assessment: Assessment,
+def _attempt_payload(db: Session, attempt: AssessmentAttempt, assessment: Assessment,
                      questions: list[AssessmentQuestion],
                      answers: dict[int, AssessmentAnswer], *,
                      include_keys: bool) -> dict:
@@ -373,6 +373,7 @@ def _attempt_payload(attempt: AssessmentAttempt, assessment: Assessment,
             row["is_correct"] = saved.is_correct
             row["marks_awarded"] = saved.marks_awarded
         question_rows.append(row)
+    violations = _violation_count(db, attempt.id)
     return {
         "attempt_id": attempt.id,
         "assessment_id": attempt.assessment_id,
@@ -391,6 +392,8 @@ def _attempt_payload(attempt: AssessmentAttempt, assessment: Assessment,
         "percentage": attempt.percentage,
         "passed": attempt.passed,
         "override_percentage": attempt.override_percentage,
+        "violation_count": violations,
+        "violation_limit_reached": _limit_reached(assessment, violations),
         "questions": question_rows,
     }
 
@@ -407,7 +410,7 @@ def start_attempt(db: Session, user_id: int, assessment_id: int) -> dict:
         AssessmentAttempt.status == "in_progress"))
     if open_attempt is not None and not _is_expired(open_attempt):
         answers = _answers_for(db, open_attempt.id)
-        return _attempt_payload(open_attempt, assessment, questions, answers, include_keys=False)
+        return _attempt_payload(db, open_attempt, assessment, questions, answers, include_keys=False)
     if open_attempt is not None:  # expired while unsubmitted — grade what was saved
         _finalize(db, open_attempt, questions, assessment, auto_submitted=True)
         record_assessment_evidence(db, profile, assessment)
@@ -422,7 +425,7 @@ def start_attempt(db: Session, user_id: int, assessment_id: int) -> dict:
     db.add(attempt)
     db.commit()
     db.refresh(attempt)
-    return _attempt_payload(attempt, assessment, questions, {}, include_keys=False)
+    return _attempt_payload(db, attempt, assessment, questions, {}, include_keys=False)
 
 
 def _answers_for(db: Session, attempt_id: int) -> dict[int, AssessmentAnswer]:
@@ -557,12 +560,12 @@ def save_answers(db: Session, user_id: int, attempt_id: int, answers: list[dict]
     if _is_expired(attempt):  # timer ran out mid-save: grade what is on disk
         _finalize(db, attempt, questions, assessment, auto_submitted=True)
         record_assessment_evidence(db, profile, assessment)
-        return _attempt_payload(attempt, assessment, questions, _answers_for(db, attempt.id),
+        return _attempt_payload(db, attempt, assessment, questions, _answers_for(db, attempt.id),
                                 include_keys=True)
     _validate_answer_keys(questions, answers)
     _upsert_answers(db, attempt, answers, {question.id for question in questions})
     db.commit()
-    return _attempt_payload(attempt, assessment, questions, _answers_for(db, attempt.id),
+    return _attempt_payload(db, attempt, assessment, questions, _answers_for(db, attempt.id),
                             include_keys=False)
 
 
@@ -640,16 +643,16 @@ def submit_attempt(db: Session, user_id: int, attempt_id: int, answers: list[dic
     profile, attempt = _owned_attempt(db, user_id, attempt_id)
     assessment = db.get(Assessment, attempt.assessment_id)
     questions = _questions(db, assessment.id)
-    if attempt.status == "graded":  # duplicate submit: idempotent stored result
-        return _attempt_payload(attempt, assessment, questions, _answers_for(db, attempt.id),
-                                include_keys=True)
+    if attempt.status == "graded":  # duplicate submit: canonical conflict, never re-graded
+        raise _conflict("This attempt has already been submitted.",
+                        "ATTEMPT_ALREADY_SUBMITTED")
     _validate_answer_keys(questions, answers)
     # Past the deadline only answers already on disk count; late arrivals are dropped.
     if not _is_expired(attempt):
         _upsert_answers(db, attempt, answers, {question.id for question in questions})
     _finalize(db, attempt, questions, assessment, auto_submitted=_is_expired(attempt))
     record_assessment_evidence(db, profile, assessment)
-    return _attempt_payload(attempt, assessment, questions, _answers_for(db, attempt.id),
+    return _attempt_payload(db, attempt, assessment, questions, _answers_for(db, attempt.id),
                             include_keys=True)
 
 
@@ -666,7 +669,7 @@ def get_attempt_result(db: Session, user_id: int, attempt_id: int) -> dict:
     profile, attempt = _owned_attempt(db, user_id, attempt_id)
     assessment = db.get(Assessment, attempt.assessment_id)
     questions = _questions(db, assessment.id)
-    payload = _attempt_payload(attempt, assessment, questions, _answers_for(db, attempt.id),
+    payload = _attempt_payload(db, attempt, assessment, questions, _answers_for(db, attempt.id),
                                include_keys=True)
     skill = db.get(Skill, assessment.skill_id)
     question_dicts = [{"id": q.id, "correct_option": q.correct_option,
@@ -680,9 +683,6 @@ def get_attempt_result(db: Session, user_id: int, attempt_id: int) -> dict:
         payload["questions_missed"] = [
             row["question_id"] for row in verdict["results"] if not row["is_correct"]
         ]
-    violations = _violation_count(db, attempt.id)
-    payload["violation_count"] = violations
-    payload["violation_limit_reached"] = _limit_reached(assessment, violations)
     graded_attempts = db.scalars(
         select(AssessmentAttempt).where(
             AssessmentAttempt.assessment_id == assessment.id,
@@ -741,6 +741,7 @@ def assessment_results(db: Session, teacher_id: int, assessment_id: int) -> dict
             "improvement": improvement,
             "status": _result_status(best, improvement, assessment.passing_score),
             "latest_attempt_id": graded[-1].id if graded else None,
+            "violation_count": sum(_violation_count(db, attempt.id) for attempt in attempts),
         })
     attempted = [row for row in rows if row["best_percentage"] is not None]
     percentages = [row["best_percentage"] for row in attempted]
@@ -787,6 +788,7 @@ def _aggregates(rows: list[dict], attempted: list[dict], percentages: list[float
         "pass_rate": round(100.0 * sum(r["passed"] for r in attempted) / len(attempted), 2)
         if attempted else None,
         "needs_support": [r["full_name"] for r in rows if not r["passed"]],
+        "total_violations": sum(r["violation_count"] for r in rows),
         "difficulty_performance": {
             bucket: round(100.0 * stats["correct"] / stats["total"], 2)
             if stats["total"] else 0.0
@@ -827,6 +829,19 @@ def override_attempt(db: Session, teacher_id: int, assessment_id: int, attempt_i
             "override_percentage": attempt.override_percentage,
             "override_reason": attempt.override_reason,
             "overridden_by": attempt.overridden_by, "overridden_at": attempt.overridden_at}
+
+
+def attempt_events_for_teacher(db: Session, teacher_id: int, assessment_id: int,
+                               attempt_id: int) -> dict:
+    """Proctoring history for one attempt — owner-scoped to this teacher."""
+    assessment = _owned_assessment(db, teacher_id, assessment_id)
+    attempt = db.get(AssessmentAttempt, attempt_id)
+    if attempt is None or attempt.assessment_id != assessment.id:
+        raise not_found("Attempt")
+    total = _violation_count(db, attempt.id)
+    return {"attempt_id": attempt.id, "violation_count": total,
+            "violation_limit_reached": _limit_reached(assessment, total),
+            "events": _event_rows(db, attempt.id)}
 
 
 def list_attempts(db: Session, user_id: int, assessment_id: int) -> list[dict]:

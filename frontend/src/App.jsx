@@ -31,6 +31,8 @@ import SkillGraph from "./components/skills/SkillGraph";
 import EvidenceList from "./components/skills/EvidenceList";
 import WhatIfSimulator from "./components/whatif/WhatIfSimulator";
 import SimulationResult from "./components/whatif/SimulationResult";
+import StudentAssessments from "./components/assessments/StudentAssessments";
+import TeacherAssessments from "./components/assessments/TeacherAssessments";
 import { greeting, humanize } from "./utils/formatters";
 
 /* Route ids used by the top nav and footer map onto the internal section names
@@ -39,14 +41,14 @@ const ROUTES = {
   dashboard: "Overview", skills: "Skills", careers: "Careers",
   gap: "Skill gaps", path: "Learning path", profile: "Profile",
   coach: "AI Coach", resume: "Resume", recommendations: "Recommendations", progress: "Progress",
-  curriculum: "Curriculum", whatif: "What if",
+  curriculum: "Curriculum", whatif: "What if", exams: "Assessments",
   teacher: "Teacher dashboard", students: "Teacher students", assessments: "Teacher assessments",
   admin: "Admin dashboard", adminAnalytics: "Admin analytics",
 };
 const NAV_FOR_SECTION = {
   Overview: "dashboard", Skills: "skills", Careers: "careers",
   "Skill gaps": "gap", "Learning path": "path",
-  "AI Coach": "coach",
+  "AI Coach": "coach", Assessments: "exams",
   "Teacher dashboard": "teacher", "Teacher students": "students",
   "Teacher assessments": "assessments",
   "Admin dashboard": "admin", "Admin analytics": "adminAnalytics",
@@ -56,7 +58,7 @@ const NAV_FOR_SECTION = {
    request is re-authorized against the persisted role on the server, so a
    client that bypasses this list still gets 401/403/404 from the backend. */
 const STUDENT_SECTIONS = ["Overview", "Skills", "Careers", "Skill gaps", "Learning path",
-  "AI Coach", "Profile", "Resume", "Recommendations", "Progress", "Curriculum", "What if"];
+  "AI Coach", "Assessments", "Profile", "Resume", "Recommendations", "Progress", "Curriculum", "What if"];
 const SECTIONS_FOR_ROLE = {
   student: STUDENT_SECTIONS,
   teacher: ["Teacher dashboard", "Teacher students", "Teacher assessments"],
@@ -66,7 +68,7 @@ const HOME_FOR_ROLE = {
   student: "Overview", teacher: "Teacher dashboard", placement_admin: "Admin dashboard",
 };
 const NAV_FOR_ROLE = {
-  student: NAV_ITEMS,
+  student: [...NAV_ITEMS, { id: "exams", label: "Assessments" }],
   teacher: [{ id: "teacher", label: "Dashboard" }, { id: "students", label: "Students" }, { id: "assessments", label: "Assessments" }],
   placement_admin: [{ id: "admin", label: "Dashboard" }, { id: "adminAnalytics", label: "Analytics" }],
 };
@@ -81,6 +83,7 @@ const PAGE_HEAD = {
   "Skill gaps": ["Skill gap analysis", "Requirements for your target role, measured against your evidence."],
   "Learning path": ["Learning path", "A prerequisite-ordered plan — work from the top down."],
   "AI Coach": ["AI Coach", "Ask questions grounded in your own skills, evidence, career gaps, and learning path."],
+  Assessments: ["Assessments", "Your classroom's published tests — taken in exam mode and graded into your skill evidence."],
   Profile: ["Profile", "Your profile helps EduGraph match curriculum and careers."],
   Resume: ["Resume upload", "PDF and DOCX files up to 10 MB. Suggested skills are reviewed before they are saved."],
   Recommendations: ["Recommendations", "Ranked by how much of each unmet requirement a resource covers."],
@@ -574,6 +577,8 @@ function App() {
 
         {isStudent && section === "AI Coach" && <AiCoachPanel />}
 
+        {isStudent && section === "Assessments" && <StudentAssessments />}
+
         {isStudent && section === "Progress" && (
           <Panel title="My learning progress" intro="Resources you have started. Update the status as you go.">
             <ProgressTracker progress={progress} resources={resources} onStatusChange={completeProgress} />
@@ -682,21 +687,6 @@ function TeacherStudents() {
       )}
     </>
   );
-}
-
-function TeacherAssessments({ onRefresh }) {
-  const [rows, setRows] = useState([]), [error, setError] = useState(""), [busy, setBusy] = useState(false);
-  const load = () => request("/teacher/assessments").then(setRows).catch(e => setError(e.message));
-  useEffect(() => { load(); }, []);
-  async function toggle(row) {
-    setBusy(true); setError("");
-    try { await request(`/teacher/assessments/${row.assessment_id}/${row.status === "published" ? "unpublish" : "publish"}`, { method: "POST" }); await load(); onRefresh(); }
-    catch (e) { setError(e.message); } finally { setBusy(false); }
-  }
-  return <Panel title="Manage assessments" intro="Assessment data is scoped to your assigned classrooms.">
-    {error && <p className="error">{error}</p>}
-    {rows.length ? <div className="list">{rows.map(row => <div className="list-row" key={row.assessment_id}><div><b>{row.title}</b><small>{row.classroom_name} · {row.skill_name} · {row.question_count} questions</small></div><span>{row.status} · {row.attempt_count} attempts</span><button className="secondary" disabled={busy} onClick={() => toggle(row)}>{row.status === "published" ? "Unpublish" : "Publish"}</button><button className="secondary" onClick={() => request(`/teacher/assessments/${row.assessment_id}/results`).then(result => window.alert(`${result.aggregates.attempted_count} attempted · ${result.aggregates.average_percentage ?? "No score"}% average`)).catch(e => setError(e.message))}>Aggregate results</button></div>)}</div> : <Empty>No assessments yet. Use the teacher assessment API to create one.</Empty>}
-  </Panel>;
 }
 
 function AdminAnalytics() {

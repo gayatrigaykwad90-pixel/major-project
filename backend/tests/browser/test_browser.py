@@ -1,7 +1,8 @@
-"""Real-browser verification of Student/Teacher/Admin dashboards — 43 checks.
+"""Real-browser verification of Student/Teacher/Admin dashboards — 47 checks.
 
 Ports the Firefox + geckodriver audit harness into pytest as three journey
-tests: student (13 checks), teacher (15), admin (15).
+tests: student (15 checks), teacher (17), admin (15). Student and teacher
+journeys also open the assessments workspace (exam list / teacher manager).
 
 Needs a live stack: geckodriver on :4444, the frontend dev server on :5173 and
 the backend API on :8000 (proxied by vite as /api). When any part is missing
@@ -307,7 +308,7 @@ def verify_student(log, sid):
     nav = nav_labels(sid)
     log.check(
         "student: navigation is the student set",
-        nav == ["Dashboard", "Skills", "Careers", "Skill Gap", "Learning Path", "AI Coach"],
+        nav == ["Dashboard", "Skills", "Careers", "Skill Gap", "Learning Path", "AI Coach", "Assessments"],
         str(nav),
     )
     log.check("student: no staff nav items", "Students" not in nav and "Analytics" not in nav)
@@ -338,6 +339,16 @@ def verify_student(log, sid):
     log.check("student: teacher endpoint blocked (403)", teacher_status == 403, str(teacher_status))
     log.check("student: admin endpoint blocked (403)", admin_status == 403, str(admin_status))
     shot(sid, "student_dashboard")
+    log.check("student: opens Assessments section", click_button(sid, "Assessments"))
+    log.check(
+        "student: assessments section renders",
+        wait_for(
+            sid,
+            "return document.body.innerText.includes('Assessments in your classroom')"
+            " || document.body.innerText.includes('No assessments have been published')",
+        ),
+    )
+    shot(sid, "student_assessments")
 
 
 def verify_teacher(log, sid):
@@ -378,6 +389,12 @@ def verify_teacher(log, sid):
     log.check("teacher: roster lists enrolled Rahul Sharma", "Rahul Sharma" in body)
     log.check("teacher: roster heading present", "Students in your classrooms" in body)
     shot(sid, "teacher_students")
+    log.check("teacher: opens Assessments workspace", click_button(sid, "Assessments"))
+    log.check(
+        "teacher: assessments workspace renders",
+        wait_for(sid, "return document.body.innerText.includes('Manage assessments')"),
+    )
+    shot(sid, "teacher_assessments")
 
 
 def verify_admin(log, sid):

@@ -41,7 +41,12 @@ export async function request(path, options = {}) {
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = payload?.detail;
-    throw new Error(typeof detail === "string" ? detail : detail?.detail || `Request failed (${response.status})`);
+    const error = new Error(typeof detail === "string" ? detail : detail?.detail || `Request failed (${response.status})`);
+    // Attach the machine-readable fields the API error envelope carries so
+    // callers can branch on status/error_code (e.g. duplicate exam submit).
+    error.status = response.status;
+    error.code = typeof detail === "object" ? detail?.error_code : undefined;
+    throw error;
   }
   return payload;
 }

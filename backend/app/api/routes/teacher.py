@@ -160,6 +160,19 @@ def assessment_results(
     return assessment_service.assessment_results(db, teacher.id, assessment_id)
 
 
+@router.get("/assessments/{assessment_id}/attempts/{attempt_id}/events")
+def attempt_events(
+    assessment_id: int,
+    attempt_id: int,
+    db: Session = Depends(get_db),
+    teacher: User = Depends(require_role("teacher")),
+):
+    """Proctoring events for one attempt, scoped to the owned assessment."""
+    return assessment_service.attempt_events_for_teacher(
+        db, teacher.id, assessment_id, attempt_id
+    )
+
+
 @router.post("/assessments/{assessment_id}/attempts/{attempt_id}/override")
 def override(
     assessment_id: int,
