@@ -1,4 +1,3 @@
-from app.models.audit_log import AuditLog
 from app.models.assessment import (
     Assessment,
     AssessmentAnswer,
@@ -6,6 +5,7 @@ from app.models.assessment import (
     AssessmentEvent,
     AssessmentQuestion,
 )
+from app.models.audit_log import AuditLog
 from app.models.career import CareerRole, CareerSkill
 from app.models.certification import Certification
 from app.models.classroom import Classroom

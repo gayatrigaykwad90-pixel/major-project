@@ -65,3 +65,8 @@ login_rate_limiter = SlidingWindowRateLimiter(
 )
 
 ai_coach_rate_limiter = SlidingWindowRateLimiter(attempts=10, window_seconds=60)
+
+upload_rate_limiter = SlidingWindowRateLimiter(
+    attempts=settings.upload_rate_limit_attempts,
+    window_seconds=settings.upload_rate_limit_window_seconds,
+)

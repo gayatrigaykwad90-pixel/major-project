@@ -1,8 +1,10 @@
 """The demo seed must provision all three roles idempotently."""
 from collections import Counter
 
+import pytest
 from sqlalchemy import select
 
+from app.config import settings
 from app.database import SessionLocal
 from app.models import Classroom, StudentProfile, User
 from scripts.seed_database import seed_database
@@ -21,7 +23,9 @@ def _snapshot(db):
     return users, rooms, enrolled
 
 
-def test_seed_provisions_all_roles_and_is_idempotent(client):
+def test_seed_provisions_all_roles_and_is_idempotent(client, monkeypatch):
+    monkeypatch.setattr(settings, "app_env", "development")
+    monkeypatch.setattr(settings, "allow_demo_accounts", True)
     seed_database()
     with SessionLocal() as db:
         first = _snapshot(db)
@@ -57,3 +61,17 @@ def test_seed_provisions_all_roles_and_is_idempotent(client):
         response = client.post("/api/auth/login",
                                json={"email": email, "password": "demo-password"})
         assert response.status_code == 200, response.text
+
+
+def test_seed_database_refuses_production_even_with_demo_opt_in(monkeypatch):
+    monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "allow_demo_accounts", True)
+    with pytest.raises(RuntimeError, match="Refusing to seed demo accounts in production"):
+        seed_database()
+
+
+def test_seed_database_requires_explicit_development_opt_in(monkeypatch):
+    monkeypatch.setattr(settings, "app_env", "development")
+    monkeypatch.setattr(settings, "allow_demo_accounts", False)
+    with pytest.raises(RuntimeError, match="Demo seeding is disabled"):
+        seed_database()

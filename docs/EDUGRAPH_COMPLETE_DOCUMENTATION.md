@@ -1090,16 +1090,16 @@ There is **no frontend unit-test framework** (no Vitest/Jest/RTL) and **no Pytho
 
 | Service | Image | Purpose |
 |---|---|---|
-| `postgres` | `postgres:16-alpine` | System of record, `pg_isready` healthcheck, `postgres_data` volume |
+| Neon PostgreSQL | Managed service | System of record; configured with the private `DATABASE_URL` |
 | `backend` | built from `backend/Dockerfile` | FastAPI + uvicorn, `env_file: .env`, `/health` healthcheck |
 | `frontend` | built from `frontend/Dockerfile` | Vite dev server proxying `/api` to `backend:8000`, anonymous `node_modules` volume |
 | `neo4j` | `neo4j:5-community` | **Optional**, in the separate `docker-compose.neo4j.yml` overlay, `neo4j_data` volume |
 
-Startup ordering is enforced with `depends_on: condition: service_healthy`: the backend waits for a healthy database, the frontend for a healthy backend.
+Startup ordering is enforced with `depends_on: condition: service_healthy`: the frontend waits for a healthy backend. The backend connects to Neon using `DATABASE_URL`.
 
 ### 25.2 Environment variables
 
-Configured through `.env` (gitignored) with `.env.example` as the template: `POSTGRES_DB`/`POSTGRES_USER`/`POSTGRES_PASSWORD`, `DATABASE_URL`, `JWT_SECRET`, `JWT_ALGORITHM`, `ACCESS_TOKEN_MINUTES`, `APP_ENV`, `NEO4J_URI`/`NEO4J_USER`/`NEO4J_PASSWORD`, `UPLOAD_DIR`, `MAX_UPLOAD_BYTES`, `LOGIN_RATE_LIMIT_*`, and `VITE_PROXY_TARGET`. No secret is committed; `.env.example` contains only placeholders.
+Configured through `.env` (gitignored) with `.env.example` as the template: Neon `DATABASE_URL`, `JWT_SECRET`, `JWT_ALGORITHM`, `ACCESS_TOKEN_MINUTES`, `APP_ENV`, `NEO4J_URI`/`NEO4J_USER`/`NEO4J_PASSWORD`, `UPLOAD_DIR`, `MAX_UPLOAD_BYTES`, `MAX_STORAGE_BYTES_PER_OWNER`, `LOGIN_RATE_LIMIT_*`, `UPLOAD_RATE_LIMIT_*`, and `VITE_PROXY_TARGET`. No secret is committed; `.env.example` contains placeholders.
 
 ### 25.3 Migrations and seeding
 
@@ -1107,7 +1107,7 @@ Configured through `.env` (gitignored) with `.env.example` as the template: `POS
 
 ### 25.4 Verification status
 
-> **Not verified in the current repository — environment limitation.** No Docker daemon (or podman) was available in the development environment used to write this documentation, and there is no passwordless `sudo` to install one. Consequently `docker compose up`, PostgreSQL startup, Alembic migrations against a real PostgreSQL volume, container healthchecks, container-to-container networking, and the Neo4j overlay have **never been executed**. What has been verified is that the configuration is internally consistent — service definitions, healthchecks, `depends_on` ordering, environment wiring, and both Dockerfiles were read and reviewed — and that the application itself runs correctly against SQLite with Neo4j absent.
+> **Not verified in the current repository — environment limitation.** No Docker daemon (or podman) was available in the development environment used to write this documentation, and there is no passwordless `sudo` to install one. Consequently `docker compose up`, Neon connectivity, Alembic migrations against Neon, container healthchecks, container-to-container networking, and the Neo4j overlay have **never been executed**. What has been verified is that the configuration is internally consistent and that the application runs against SQLite with Neo4j absent.
 
 ## 26. CI/CD
 
@@ -1167,8 +1167,8 @@ edugraph/
 ├── docs/
 │   ├── SRS.md  api/  architecture/  reports/  research/
 │   └── EDUGRAPH_COMPLETE_DOCUMENTATION.md   ← this document
-├── scripts/                   setup.sh, start-dev.sh, reset-database.sh
-├── docker-compose.yml         postgres + backend + frontend
+├── scripts/                   setup.sh, start-dev.sh
+├── docker-compose.yml         backend + frontend (Neon PostgreSQL)
 ├── docker-compose.neo4j.yml   Optional Neo4j overlay
 ├── .github/workflows/ci.yml   GitHub Actions
 ├── DECISIONS.md               Dated architectural decision log
@@ -1251,7 +1251,7 @@ Only entities that exist in the repository are listed.
 - Optional Neo4j projection with graceful degradation at read, sync, and startup
 - 70 automated tests; ESLint and Ruff clean; production build clean; GitHub Actions CI
 - Idempotent seeds covering users, classrooms, enrolment, catalogue, and courses
-- Docker Compose for PostgreSQL + backend + frontend, plus an optional Neo4j overlay
+- Docker Compose for backend + frontend connected to Neon PostgreSQL, plus an optional Neo4j overlay
 
 ### ⚠️ Partially implemented
 

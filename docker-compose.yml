@@ -1,18 +1,4 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-edugraph}
-      POSTGRES_USER: ${POSTGRES_USER:-edugraph}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-edugraph}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    ports: ["5432:5432"]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edugraph} -d ${POSTGRES_DB:-edugraph}"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
   backend:
     build: ./backend
     env_file: .env
@@ -20,9 +6,6 @@ services:
       - ./backend:/app
       - ./neo4j:/neo4j:ro
     ports: ["8000:8000"]
-    depends_on:
-      postgres:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
       interval: 10s
@@ -41,4 +24,3 @@ services:
         condition: service_healthy
 volumes:
   frontend_node_modules:
-  postgres_data:

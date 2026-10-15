@@ -41,3 +41,4 @@ Thumbs.db
 !.clinerules/00-project-workflow.md
 frontend/src/__smoke_entry.jsx
 
+node_modules/

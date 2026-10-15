@@ -10,12 +10,21 @@ from app.models.skill import Skill
 from app.models.student import StudentProfile
 from app.models.student_skill import StudentSkill
 from app.models.user import User
+from app.schemas.admin import AdminAnalyticsOverviewResponse, AdminDashboardResponse
+from app.services.admin_privacy import all_cohorts_reportable, reportable_student_count
 from app.services.dashboard_service import admin_dashboard
 
 router = APIRouter(prefix="/admin/analytics", tags=["admin-analytics"])
 
 
-@router.get("/dashboard")
+def _career_cohorts_reportable(db: Session) -> bool:
+    sizes = db.execute(
+        select(func.count(StudentProfile.id)).group_by(StudentProfile.target_career_id)
+    ).scalars()
+    return all_cohorts_reportable(sizes)
+
+
+@router.get("/dashboard", response_model=AdminDashboardResponse)
 def dashboard(
     db: Session = Depends(get_db), _admin: User = Depends(require_role("placement_admin"))
 ):
@@ -31,6 +40,12 @@ def _readiness_component(target, proficiency):
 def career_analytics(
     db: Session = Depends(get_db), _admin: User = Depends(require_role("placement_admin"))
 ):
+    # Suppress the complete partition when any career (including unassigned
+    # students) is too small; otherwise the hidden count is recoverable from
+    # the organization total by subtraction.
+    if not _career_cohorts_reportable(db):
+        return []
+
     component = _readiness_component(CareerSkill.target_proficiency, StudentSkill.proficiency)
     readiness_query = (
         select(
@@ -54,7 +69,7 @@ def career_analytics(
         .order_by(CareerRole.name)
     )
     results = db.execute(readiness_query).all()
-    missing_count = func.count(StudentProfile.id)
+    missing_count = func.count(func.distinct(StudentProfile.id))
     missing_query = (
         select(
             StudentProfile.target_career_id.label("career_id"),
@@ -73,7 +88,9 @@ def career_analytics(
         .group_by(StudentProfile.target_career_id, Skill.id, Skill.name)
     )
     missing = {}
-    for career_id, skill_name, student_count in db.execute(missing_query):
+    missing_rows = db.execute(missing_query).all()
+    gaps_reportable = all_cohorts_reportable(row[2] for row in missing_rows)
+    for career_id, skill_name, student_count in missing_rows if gaps_reportable else ():
         missing.setdefault(career_id, []).append(
             {"skill_name": skill_name, "student_count": student_count}
         )
@@ -91,11 +108,12 @@ def career_analytics(
     ]
 
 
-@router.get("/overview")
+@router.get("/overview", response_model=AdminAnalyticsOverviewResponse)
 def analytics_overview(
     db: Session = Depends(get_db), _admin: User = Depends(require_role("placement_admin"))
 ):
-    total_students = db.scalar(select(func.count(StudentProfile.id))) or 0
+    student_count = db.scalar(select(func.count(StudentProfile.id))) or 0
+    total_students = reportable_student_count(student_count)
     total_teachers = db.scalar(select(func.count(User.id)).where(User.role == "teacher")) or 0
     total_classrooms = db.scalar(select(func.count(Classroom.id))) or 0
     distribution_query = (
@@ -107,14 +125,19 @@ def analytics_overview(
         .group_by(CareerRole.id, CareerRole.name)
         .order_by(CareerRole.name)
     )
+    career_distribution = (
+        [
+            {"career_name": name, "student_count": count}
+            for name, count in db.execute(distribution_query)
+        ]
+        if _career_cohorts_reportable(db)
+        else []
+    )
     return {
         "total_students": total_students,
         "total_teachers": total_teachers,
         "total_classrooms": total_classrooms,
-        "career_distribution": [
-            {"career_name": name, "student_count": count}
-            for name, count in db.execute(distribution_query)
-        ],
+        "career_distribution": career_distribution,
     }
 
 
@@ -123,6 +146,12 @@ def classroom_analytics(
     db: Session = Depends(get_db), _admin: User = Depends(require_role("placement_admin"))
 ):
     """Org-level class sizes. Aggregate-only by the access-control contract: no student or user names."""
+    cohort_sizes = db.execute(
+        select(func.count(StudentProfile.id)).group_by(StudentProfile.classroom_id)
+    ).scalars()
+    if not all_cohorts_reportable(cohort_sizes):
+        return []
+
     rows = db.execute(
         select(Classroom.id, Classroom.name, func.count(StudentProfile.id).label("student_count"))
         .outerjoin(StudentProfile, StudentProfile.classroom_id == Classroom.id)

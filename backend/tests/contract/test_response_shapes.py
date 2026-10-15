@@ -87,12 +87,35 @@ def test_learning_path_steps_exactly_match_the_schema(client, targeted_student) 
                 "priority", "bucket"}
     _items_are_subsets(steps, expected)
     assert _keys(steps[0]) == expected, "frontend/src/App.jsx renders step.bucket on this screen"
-    assert {step["skill_name"] for step in steps} == {"FastAPI", "PostgreSQL"}, (
+    step_names = {step["skill_name"] for step in steps}
+    # The seeded catalogue can add unmet prerequisites (for example, REST APIs
+    # for FastAPI) in addition to direct career requirements. Every emitted
+    # step must still represent a real gap, and both direct gaps must remain.
+    assert {"FastAPI", "PostgreSQL"} <= step_names
+    assert "Python" not in step_names, "the mastered Python prerequisite is not a gap"
+    assert all(step["proficiency"] < step["target_proficiency"] for step in steps), (
         "only unmet requirements belong in a learning path"
     )
     assert {step["bucket"] for step in steps} <= {"missing", "weak", "moderate", "strong"}
-    priorities = [step["priority"] for step in steps]
-    assert priorities == sorted(priorities, reverse=True)
+    assert all(step["priority"] >= 0 for step in steps)
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models.skill import SkillPrerequisite
+
+    positions = {step["skill_id"]: index for index, step in enumerate(steps)}
+    with SessionLocal() as db:
+        prerequisites = db.scalars(
+            select(SkillPrerequisite).where(
+                SkillPrerequisite.skill_id.in_(positions),
+                SkillPrerequisite.prerequisite_skill_id.in_(positions),
+            )
+        ).all()
+    for edge in prerequisites:
+        assert positions[edge.prerequisite_skill_id] < positions[edge.skill_id], (
+            "prerequisite skills must precede the skills that depend on them"
+        )
 
 
 def test_recommendations_are_a_plain_list_ranked_by_relevance(client, targeted_student) -> None:
@@ -100,7 +123,8 @@ def test_recommendations_are_a_plain_list_ranked_by_relevance(client, targeted_s
     assert isinstance(body, list), "App.jsx maps over the response, so it must not be wrapped"
     _items_are_subsets(body, {"id", "title", "url", "resource_type", "description", "skill_ids", "relevance"})
     assert all(0 <= row["relevance"] <= 1 for row in body)
-    assert body[0]["title"] == "Contract FastAPI Foundations"
+    relevance_scores = [row["relevance"] for row in body]
+    assert relevance_scores == sorted(relevance_scores, reverse=True)
 
 
 def test_curriculum_gap_wraps_gaps_for_the_app_setter(client, targeted_student) -> None:
@@ -140,10 +164,18 @@ def test_what_if_simulation_reports_the_delta(client, targeted_student, referenc
     _items_are_subsets(body["gaps"], GAP_ITEM_KEYS)
 
 
-def test_admin_analytics_shape(client, admin, teacher, targeted_student) -> None:
+def test_admin_analytics_shape(client, admin, teacher, targeted_student, monkeypatch) -> None:
+    # The fixtures leave the untargeted cohort (profiles without a career) at
+    # four people, so complementary suppression would hide both breakdowns and
+    # there would be no rows left to shape-check. The suppression direction is
+    # covered by tests/integration/test_admin_privacy.py; this contract test
+    # owns the payload shapes, so force the cohort gate open here.
+    from app.api.routes import admin as admin_routes
+
+    monkeypatch.setattr(admin_routes, "_career_cohorts_reportable", lambda _db: True)
     overview = client.get("/api/admin/analytics/overview", headers=admin["headers"]).json()
     assert _keys(overview) == {"total_students", "total_teachers", "total_classrooms", "career_distribution"}
-    assert overview["total_students"] >= 1
+    assert overview["total_students"] is None or overview["total_students"] >= 5
     assert overview["total_teachers"] >= 1  # the teacher fixture is an account with the teacher role
     assert overview["total_classrooms"] >= 0
     _items_are_subsets(overview["career_distribution"], {"career_name", "student_count"})
@@ -179,8 +211,12 @@ def test_admin_classroom_stats_stay_aggregate(client, admin, teacher, student) -
 
     rows = client.get("/api/admin/analytics/classrooms", headers=admin["headers"]).json()
     assert isinstance(rows, list)
-    _items_are_subsets(rows, {"classroom_id", "name", "student_count"})
+    # A complete breakdown may be empty when any class has fewer than five
+    # learners; every returned row must satisfy the backend privacy threshold.
+    if rows:
+        _items_are_subsets(rows, {"classroom_id", "name", "student_count"})
     for row in rows:
+        assert row["student_count"] >= 5
         assert _keys(row) == {"classroom_id", "name", "student_count"}, (
             "admin classroom stats must stay aggregate — no student or user fields")
 

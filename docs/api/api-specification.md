@@ -106,6 +106,7 @@ or the required role. Request/response columns name the Pydantic schema
 | `GET /api/curriculum-gap` | student | `-` | `CurriculumGapResponse` | 200 |
 | `GET /api/documents` | student | `-` | `list[DocumentResponse]` | 200 |
 | `POST /api/documents/upload` | student | multipart `file` | `DocumentResponse` | 201 |
+| `DELETE /api/documents/{document_id}` | student | `-` | `-` | 204 |
 | `POST /api/gap-analysis` | student | `GapAnalysisRequest` | `{items: [...]}` | 200 |
 | `GET /api/graph/skills` | authenticated | `-` | `{nodes, edges}` | 200 |
 | `GET /api/graph/student/{student_id}` | authenticated | `-` | `{nodes, edges}` | 200 |
@@ -175,6 +176,16 @@ or the required role. Request/response columns name the Pydantic schema
   field `file`. The `DocumentResponse` embeds an optional `job`
   (`{id, status, extracted_text, error_message}`) describing asynchronous
   text extraction; `GET /api/documents` lists the caller's uploads.
+  Upload abuse protection: each file is capped at `MAX_UPLOAD_BYTES`
+  (`413 FILE_TOO_LARGE`); uploads are throttled per student
+  (`429 RATE_LIMITED` with a `Retry-After` header after
+  `UPLOAD_RATE_LIMIT_ATTEMPTS` per sliding window); and cumulative storage
+  per student is bounded by `MAX_STORAGE_BYTES_PER_OWNER`
+  (`413 STORAGE_QUOTA_EXCEEDED`).
+  `DELETE /api/documents/{document_id}` removes the caller's own document
+  together with its stored file and processing jobs, freeing quota. Other
+  students' documents return `404`; teachers and placement admins are not
+  exempt (`403`) — only the owning student may delete.
 - **Skills** — `POST /api/skills/extract` matches text to the catalog with
   either `{document_id}` or `{raw_text}` and returns candidates
   (`skill_id, skill_name, matched_text, confidence, match_type`).

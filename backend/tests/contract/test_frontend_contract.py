@@ -27,6 +27,7 @@ PLACEHOLDER = re.compile(r"\{[^{}]*\}")
 INTENTIONALLY_UNREFERENCED = {
     ("GET", "/health"),  # container healthcheck, not a UI call
     ("GET", "/api/documents"),
+    ("DELETE", "/api/documents/{document_id}"),
     ("GET", "/api/admin/analytics/classrooms"),
     ("GET", "/api/graph/student/{student_id}"),
     ("GET", "/api/profile/ping"),

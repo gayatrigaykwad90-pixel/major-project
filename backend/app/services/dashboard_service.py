@@ -14,6 +14,7 @@ from app.models.skill import Skill
 from app.models.student import StudentProfile
 from app.models.student_skill import SkillEvidence, StudentSkill
 from app.services import assessment_service
+from app.services.admin_privacy import all_cohorts_reportable, has_reportable_students
 from app.services.gap_analysis_service import gap_analysis
 from app.services.learning_path_service import learning_path
 from app.services.readiness_service import readiness
@@ -238,30 +239,40 @@ def admin_dashboard(db: Session) -> dict:
     for row in careers:
         for gap in row["common_missing_skills"]:
             gap_counts[gap["skill_name"]] += gap["student_count"]
-    assessment_stats = db.execute(
+    per_student_assessment_scores = (
         select(
-            func.count(func.distinct(Assessment.id)),
-            func.count(AssessmentAttempt.id),
+            AssessmentAttempt.student_id.label("student_id"),
             func.avg(AssessmentAttempt.percentage),
-        ).outerjoin(
-            AssessmentAttempt,
-            (AssessmentAttempt.assessment_id == Assessment.id)
-            & (AssessmentAttempt.status == "graded"),
+        )
+        .where(AssessmentAttempt.status == "graded")
+        .group_by(AssessmentAttempt.student_id)
+        .subquery()
+    )
+    assessment_count = db.scalar(select(func.count(Assessment.id))) or 0
+    graded_student_count, average_percentage = db.execute(
+        select(
+            func.count(per_student_assessment_scores.c.student_id),
+            func.avg(per_student_assessment_scores.c.avg),
         )
     ).one()
-    progress = db.execute(
-        select(LearningProgress.status, func.count(LearningProgress.id)).group_by(
-            LearningProgress.status
+    active_students = db.scalar(
+        select(func.count(func.distinct(LearningProgress.student_id)))
+    ) or 0
+    skill_signal_rows = db.execute(
+        select(
+            Skill.name,
+            func.count(func.distinct(StudentSkill.student_id)),
+            func.avg(StudentSkill.proficiency),
         )
-    ).all()
-    resource_activity = db.scalar(select(func.count(LearningProgress.id))) or 0
-    skill_signals = db.execute(
-        select(Skill.name, func.count(StudentSkill.id), func.avg(StudentSkill.proficiency))
         .join(StudentSkill, StudentSkill.skill_id == Skill.id)
         .group_by(Skill.id, Skill.name)
         .order_by(func.count(StudentSkill.id).desc(), Skill.name)
-        .limit(8)
     ).all()
+    skill_signals = (
+        skill_signal_rows[:8]
+        if all_cohorts_reportable(row[1] for row in skill_signal_rows)
+        else []
+    )
     return {
         **overview,
         "career_readiness": careers,
@@ -278,15 +289,19 @@ def admin_dashboard(db: Session) -> dict:
             for name, count, avg in skill_signals
         ],
         "assessment_summary": {
-            "assessment_count": int(assessment_stats[0] or 0),
-            "graded_attempt_count": int(assessment_stats[1] or 0),
-            "average_percentage": round(float(assessment_stats[2]), 2)
-            if assessment_stats[2] is not None
+            "assessment_count": int(assessment_count),
+            "graded_student_count": int(graded_student_count)
+            if has_reportable_students(int(graded_student_count or 0))
+            else None,
+            "average_percentage": round(float(average_percentage), 2)
+            if has_reportable_students(int(graded_student_count or 0))
+            and average_percentage is not None
             else None,
         },
         "learning_activity": {
-            "resource_activity_count": resource_activity,
-            "progress_by_status": {status: count for status, count in progress},
+            "students_with_activity": int(active_students)
+            if has_reportable_students(int(active_students))
+            else None,
         },
         "resource_catalog_count": db.scalar(select(func.count(LearningResource.id))) or 0,
         "trends": None,

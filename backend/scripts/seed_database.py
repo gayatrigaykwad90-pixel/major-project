@@ -1,5 +1,6 @@
 """Seed all reference data plus idempotent demo accounts for all three roles."""
 
+from app.config import settings
 from app.core.security import hash_password
 from app.database import SessionLocal
 from app.models.career import CareerRole
@@ -19,7 +20,20 @@ from scripts.seed_prerequisites import seed_prerequisites
 from scripts.seed_skills import seed_skills
 
 
+def _require_demo_seeding_allowed() -> None:
+    """Fail closed unless demo accounts were explicitly enabled for development."""
+    environment = settings.app_env.strip().lower()
+    if environment == "production":
+        raise RuntimeError("Refusing to seed demo accounts in production.")
+    if environment != "development" or not settings.allow_demo_accounts:
+        raise RuntimeError(
+            "Demo seeding is disabled. Set APP_ENV=development and "
+            "ALLOW_DEMO_ACCOUNTS=true only for a local development database."
+        )
+
+
 def seed_demo_student() -> int:
+    _require_demo_seeding_allowed()
     with SessionLocal() as db:
         user = get_or_create(
             db,
@@ -102,6 +116,7 @@ def seed_demo_staff(profile_id: int) -> tuple[int, int, int]:
     Mirrors the operator workflow from the README: set users.role, create the
     classroom with its teacher_user_id, then enroll the student profile.
     """
+    _require_demo_seeding_allowed()
     with SessionLocal() as db:
         teacher = get_or_create(
             db,
@@ -134,6 +149,9 @@ def seed_demo_staff(profile_id: int) -> tuple[int, int, int]:
 
 
 def seed_database() -> tuple[int, tuple[int, int, int]]:
+    # Guard before reference data work as well: an accidental generic seed
+    # invocation in production must have no side effects.
+    _require_demo_seeding_allowed()
     seed_skills()
     seed_prerequisites()
     seed_careers()

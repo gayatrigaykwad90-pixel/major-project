@@ -8,7 +8,7 @@ EduGraph maps student evidence to a canonical skill graph, evaluates career gaps
 frontend/   React + Vite SPA — landing, auth, role-aware dashboards
    │        fetch /api/* with JWT bearer; any 401 ends the session (auto-logout)
 backend/    FastAPI + SQLAlchemy + Alembic (Python 3.12)
-   ├─ PostgreSQL     system of record (users, skills, careers, evidence, progress)
+   ├─ Neon           managed PostgreSQL system of record (users, skills, careers, evidence, progress)
    ├─ Neo4j          OPTIONAL derived skill graph — API stays up when Neo4j is down
    ├─ app/ai/        ML layer: MiniLM semantic skill matching (+ optional LLM)
    └─ scripts/       idempotent seeders (database, skills, careers, courses, prerequisites)
@@ -31,19 +31,23 @@ cd edugraph
 
 ```bash
 cp .env.example .env
-# Set a private JWT_SECRET and a strong POSTGRES_PASSWORD in .env
+# Set DATABASE_URL from Neon and a private JWT_SECRET in .env
 docker compose up --build
 # In another terminal, migrate and seed the initial catalogue
 docker compose exec backend alembic upgrade head
+# Optional local-only demo users: set APP_ENV=development and
+# ALLOW_DEMO_ACCOUNTS=true in the project-root .env before running this command.
 docker compose exec backend python -m scripts.seed_database
 ```
 
 Or run `./scripts/setup.sh` to start the services, migrate, and seed in one command. Open the React app at <http://localhost:5173>, the API at <http://localhost:8000>, and interactive API documentation at <http://localhost:8000/docs>. The frontend proxies API requests through the backend container.
 
-The demo accounts (all with password `demo-password`) are `rahul@example.com` (student),
-`teacher@example.com` (teacher, assigned the seeded "Demo Classroom" with Rahul enrolled), and
-`admin@example.com` (`placement_admin`). Change or remove these demo accounts before exposing the
-deployment publicly.
+The combined seed command creates fixed student, teacher, and placement-admin demo accounts only
+when `APP_ENV=development` and `ALLOW_DEMO_ACCOUNTS=true` are both set. Their shared test
+credential has been compromised. Use this opt-in only with an isolated local database, never with
+a public or production deployment. Remove or reset any demo accounts created by earlier seed runs
+before exposing an existing database publicly. Production mode refuses the combined seed command
+even if the opt-in is enabled.
 
 ### Docker notes and caveats
 
@@ -56,15 +60,15 @@ deployment publicly.
 - The backend image includes `sentence-transformers` (large). The MiniLM model
   downloads lazily on the **first** semantic skill match — pre-cache it or rely on
   deterministic extraction when running offline.
-- Ports: API `8000`, frontend `5173`, Postgres `5432`, Neo4j browser `7474` /
+- Ports: API `8000`, frontend `5173`, Neo4j browser `7474` /
   bolt `7687`. The SPA talks to the API same-origin via the dev proxy
   (`VITE_PROXY_TARGET`), so no CORS setup is needed in dev.
 - `.env` (copied from `.env.example`) holds secrets and is git-ignored — never
-  commit it. Set a real `JWT_SECRET` and `POSTGRES_PASSWORD` before any shared use.
+  commit it. Set your Neon `DATABASE_URL` and a real `JWT_SECRET` before use.
 
 ## Run services separately
 
-Run PostgreSQL and the backend with `docker compose up --build postgres backend`, then start the frontend from another terminal:
+Run the backend with `docker compose up --build backend`, then start the frontend from another terminal:
 
 ```bash
 cd frontend
@@ -72,7 +76,7 @@ npm ci
 npm run dev
 ```
 
-For a local Python backend, install `backend/requirements.txt`, set `DATABASE_URL`, `JWT_SECRET`, and `UPLOAD_DIR`, then run from `backend/`:
+For a local Python backend, install `backend/requirements.txt`, set `DATABASE_URL`, `JWT_SECRET`, and `UPLOAD_DIR`, then run from `backend/`. To create demo users, also set `APP_ENV=development` and `ALLOW_DEMO_ACCOUNTS=true` in `backend/.env`; the default is disabled:
 
 ```bash
 alembic upgrade head
@@ -112,11 +116,15 @@ rotation. See `.env.example` for all environment variables.
 | --- | --- | --- |
 | `JWT_SECRET` | `change-me-in-production` | JWT signing key — must be ≥32 chars and non-placeholder in production |
 | `APP_ENV` | `development` | `production` enables strict startup validation of `JWT_SECRET` |
-| `DATABASE_URL` | `sqlite:///./edugraph.db` (local) / `postgresql+psycopg://…` (compose) | SQLAlchemy database URL |
+| `ALLOW_DEMO_ACCOUNTS` | `false` | Enables the fixed demo accounts only when `APP_ENV=development`; production always refuses them |
+| `DATABASE_URL` | `sqlite:///./edugraph.db` (fallback) / Neon `postgresql+psycopg://…` | SQLAlchemy database URL; configure this for Neon |
 | `ACCESS_TOKEN_MINUTES` | `60` | Access-token lifetime |
 | `NEO4J_URI` / `NEO4J_USER` / `NEO4J_PASSWORD` | `bolt://localhost:7687` / `neo4j` / `change-me` | Optional graph projection |
 | `UPLOAD_DIR` | `./uploads` | Document-upload directory |
 | `MAX_UPLOAD_BYTES` | `10485760` (10 MB) | Upload size cap |
+| `MAX_STORAGE_BYTES_PER_OWNER` | `104857600` (100 MB) | Cumulative per-student upload quota (exceeding returns HTTP 413 `STORAGE_QUOTA_EXCEEDED`) |
+| `UPLOAD_RATE_LIMIT_ATTEMPTS` | `20` | Upload attempts allowed per student per window (then HTTP 429 `RATE_LIMITED`) |
+| `UPLOAD_RATE_LIMIT_WINDOW_SECONDS` | `60` | Sliding upload throttle window |
 | `LOGIN_RATE_LIMIT_ATTEMPTS` | `5` | Failed logins allowed per IP per window (then HTTP 429) |
 | `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `900` | Sliding throttle window |
 | `LLM_API_KEY` (or `OPENAI_API_KEY`) | unset | Enables the student AI Coach using an OpenAI-compatible chat API |
@@ -139,7 +147,7 @@ The provider receives a minimized summary of the caller's career, skills, gaps, 
 # Backend (run from backend/, inside a virtualenv)
 pip install -r requirements.txt -r requirements-dev.txt
 alembic upgrade head                  # migrations
-python -m scripts.seed_database       # catalogue + demo accounts (idempotent)
+python -m scripts.seed_database       # catalogue + demo accounts; requires explicit local opt-in
 uvicorn app.main:app --reload         # API on :8000, docs at /docs
 ruff check .                          # lint
 python -m pytest                      # unit + integration (+ browser; see below)

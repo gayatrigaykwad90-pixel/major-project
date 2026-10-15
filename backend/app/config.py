@@ -1,5 +1,6 @@
 import logging
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,7 @@ class Settings(BaseSettings):
     app_name: str = "EduGraph API"
     api_prefix: str = "/api"
     app_env: str = "development"
+    allow_demo_accounts: bool = False
     database_url: str = "sqlite:///./edugraph.db"
     jwt_secret: str = "change-me-in-production"
     jwt_algorithm: str = "HS256"
@@ -36,7 +38,22 @@ class Settings(BaseSettings):
     # Login throttling (per client IP, failed attempts only).
     login_rate_limit_attempts: int = 5
     login_rate_limit_window_seconds: int = 900
+    # Upload abuse protection (per authenticated student).
+    max_storage_bytes_per_owner: int = 100 * 1024 * 1024
+    upload_rate_limit_attempts: int = 20
+    upload_rate_limit_window_seconds: int = 60
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_database_url(cls, v: str) -> str:
+        if isinstance(v, str):
+            v_stripped = v.strip()
+            if v_stripped.startswith("postgres://"):
+                return "postgresql+psycopg://" + v_stripped[len("postgres://"):]
+            if v_stripped.startswith("postgresql://"):
+                return "postgresql+psycopg://" + v_stripped[len("postgresql://"):]
+        return v
 
 
 settings = Settings()

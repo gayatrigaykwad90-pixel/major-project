@@ -5,10 +5,15 @@ student visibility scoping, submission + server-side grading, pass/fail,
 duplicate-submission protection, assessment→evidence→skill integration,
 results authorization, IDOR, answer-key protection, admin privacy.
 """
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy import select
 
+from app.database import SessionLocal
 from app.models import Skill
-from tests.conftest import PASSWORD, login, promote
+from app.models.assessment import AssessmentAttempt
+from app.models.student_skill import SkillEvidence
+from tests.conftest import login, promote
 
 
 def _skill_id():
@@ -234,8 +239,6 @@ def test_results_scoped_to_owning_teacher(client, teacher, student, reference_da
                                    "chosen_option": 1}]})
 
     other = register(client, full_name="Other Teacher")
-    from tests.conftest import login, promote
-
     promote(other["email"], "teacher")
     other_headers = login(client, other["email"])["headers"]
     assert client.get(f"/api/teacher/assessments/{created['assessment_id']}/results",
@@ -431,6 +434,211 @@ def test_events_rejected_once_attempt_is_closed(client, teacher, student, refere
                          headers=student["headers"], json={"event_type": "TAB_SWITCH"})
     assert closed.status_code == 409
     assert closed.json()["error_code"] == "ATTEMPT_NOT_ACTIVE"
+
+
+def test_expired_attempt_finalizes_on_result_read_and_event_repeat_is_idempotent(
+    client, teacher, student, reference_data
+):
+    headers = teacher["headers"]
+    room = _classroom_id(client, headers)
+    _enroll(client, student["headers"], room)
+    created = _make_assessment(client, headers, reference_data["skill_ids"]["Python"], room)
+    questions = _add_questions(client, headers, created["assessment_id"])
+    _publish(client, headers, created["assessment_id"])
+
+    attempt_id = _start(client, student["headers"], created["assessment_id"])
+    saved = client.put(
+        f"/api/assessments/attempts/{attempt_id}/answers",
+        headers=student["headers"],
+        json={"answers": [
+            {"question_id": questions[0]["question_id"], "chosen_option": 1},
+            {"question_id": questions[1]["question_id"], "chosen_option": 0},
+        ]},
+    )
+    assert saved.status_code == 200, saved.text
+
+    with SessionLocal() as db:
+        attempt = db.get(AssessmentAttempt, attempt_id)
+        assert attempt is not None
+        attempt.deadline_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+
+    result = client.get(f"/api/assessments/attempts/{attempt_id}", headers=student["headers"])
+    assert result.status_code == 200, result.text
+    payload = result.json()
+    assert payload["status"] == "graded"
+    assert payload["auto_submitted"] is True
+    assert payload["percentage"] == 50.0
+    assert [question["chosen_option"] for question in payload["questions"]] == ["1", "0"]
+
+    expired = client.post(
+        f"/api/assessments/attempts/{attempt_id}/events",
+        headers=student["headers"],
+        json={"event_type": "TAB_SWITCH"},
+    )
+    assert expired.status_code == 409, expired.text
+    assert expired.json()["error_code"] == "ATTEMPT_NOT_ACTIVE"
+
+    with SessionLocal() as db:
+        attempt = db.get(AssessmentAttempt, attempt_id)
+        assert attempt is not None and attempt.status == "graded"
+        evidence = db.scalar(select(SkillEvidence).where(
+            SkillEvidence.student_id == attempt.student_id,
+            SkillEvidence.skill_id == reference_data["skill_ids"]["Python"],
+            SkillEvidence.source_table == "assessments",
+            SkillEvidence.source_id == created["assessment_id"],
+        ))
+        assert evidence is not None
+
+
+def test_expired_attempt_ignores_late_answers_and_preserves_grade(
+    client, teacher, student, reference_data
+):
+    headers = teacher["headers"]
+    room = _classroom_id(client, headers)
+    _enroll(client, student["headers"], room)
+    created = _make_assessment(client, headers, reference_data["skill_ids"]["Python"], room)
+    questions = _add_questions(client, headers, created["assessment_id"])
+    _publish(client, headers, created["assessment_id"])
+
+    attempt_id = _start(client, student["headers"], created["assessment_id"])
+    save_before_deadline = client.put(
+        f"/api/assessments/attempts/{attempt_id}/answers",
+        headers=student["headers"],
+        json={"answers": [{"question_id": questions[0]["question_id"], "chosen_option": 1}]},
+    )
+    assert save_before_deadline.status_code == 200, save_before_deadline.text
+
+    with SessionLocal() as db:
+        attempt = db.get(AssessmentAttempt, attempt_id)
+        assert attempt is not None
+        attempt.deadline_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+
+    late_answers = client.put(
+        f"/api/assessments/attempts/{attempt_id}/answers",
+        headers=student["headers"],
+        json={"answers": [{"question_id": questions[0]["question_id"], "chosen_option": 0},
+                          {"question_id": questions[1]["question_id"], "chosen_option": 1}]},
+    )
+    assert late_answers.status_code == 200, late_answers.text
+    payload = late_answers.json()
+    assert payload["status"] == "graded"
+    assert payload["percentage"] == 50.0
+    assert [question["chosen_option"] for question in payload["questions"]] == ["1", None]
+
+    submit_late = client.post(
+        f"/api/assessments/attempts/{attempt_id}/submit",
+        headers=student["headers"],
+        json={"answers": [{"question_id": questions[0]["question_id"], "chosen_option": 0}]},
+    )
+    assert submit_late.status_code == 409, submit_late.text
+    assert submit_late.json()["error_code"] == "ATTEMPT_ALREADY_SUBMITTED"
+
+
+def test_first_expired_submit_ignores_invalid_payload_and_records_evidence_once(
+    client, teacher, student, reference_data
+):
+    headers = teacher["headers"]
+    room = _classroom_id(client, headers)
+    _enroll(client, student["headers"], room)
+    created = _make_assessment(client, headers, reference_data["skill_ids"]["Python"], room)
+    questions = _add_questions(client, headers, created["assessment_id"])
+    _publish(client, headers, created["assessment_id"])
+
+    attempt_id = _start(client, student["headers"], created["assessment_id"])
+    saved = client.put(
+        f"/api/assessments/attempts/{attempt_id}/answers",
+        headers=student["headers"],
+        json={"answers": [{"question_id": questions[0]["question_id"], "chosen_option": 1}]},
+    )
+    assert saved.status_code == 200, saved.text
+
+    with SessionLocal() as db:
+        attempt = db.get(AssessmentAttempt, attempt_id)
+        assert attempt is not None
+        attempt.deadline_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+
+    submitted = client.post(
+        f"/api/assessments/attempts/{attempt_id}/submit",
+        headers=student["headers"],
+        json={"answers": [{"question_id": 999999, "chosen_option": 1}]},
+    )
+    assert submitted.status_code == 200, submitted.text
+    payload = submitted.json()
+    assert payload["status"] == "graded"
+    assert payload["auto_submitted"] is True
+    assert payload["percentage"] == 50.0
+    assert payload["questions"][0]["chosen_option"] == "1"
+    assert payload["questions"][0]["is_correct"] is True
+    assert payload["questions"][0]["marks_awarded"] == 5.0
+    assert payload["questions"][1]["chosen_option"] is None
+
+    duplicate = client.post(
+        f"/api/assessments/attempts/{attempt_id}/submit",
+        headers=student["headers"],
+        json={"answers": [{"question_id": 999999, "chosen_option": 1}]},
+    )
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error_code"] == "ATTEMPT_ALREADY_SUBMITTED"
+
+    result = client.get(f"/api/assessments/attempts/{attempt_id}", headers=student["headers"])
+    assert result.status_code == 200, result.text
+    assert result.json()["percentage"] == payload["percentage"]
+    assert result.json()["questions"][0]["chosen_option"] == "1"
+    rejected_save = client.put(
+        f"/api/assessments/attempts/{attempt_id}/answers",
+        headers=student["headers"],
+        json={"answers": [{"question_id": questions[0]["question_id"], "chosen_option": 0}]},
+    )
+    assert rejected_save.status_code == 409
+    assert rejected_save.json()["error_code"] == "ATTEMPT_CLOSED"
+
+    with SessionLocal() as db:
+        attempt = db.get(AssessmentAttempt, attempt_id)
+        assert attempt is not None
+        evidence = db.scalars(select(SkillEvidence).where(
+            SkillEvidence.student_id == attempt.student_id,
+            SkillEvidence.skill_id == reference_data["skill_ids"]["Python"],
+            SkillEvidence.source_table == "assessments",
+            SkillEvidence.source_id == created["assessment_id"],
+        )).all()
+        assert len(evidence) == 1
+
+
+def test_starting_expired_attempt_grades_old_attempt_and_starts_new_one(
+    client, teacher, student, reference_data
+):
+    headers = teacher["headers"]
+    room = _classroom_id(client, headers)
+    _enroll(client, student["headers"], room)
+    created = _make_assessment(client, headers, reference_data["skill_ids"]["Python"], room)
+    questions = _add_questions(client, headers, created["assessment_id"])
+    _publish(client, headers, created["assessment_id"])
+
+    attempt_id = _start(client, student["headers"], created["assessment_id"])
+    client.put(
+        f"/api/assessments/attempts/{attempt_id}/answers",
+        headers=student["headers"],
+        json={"answers": [{"question_id": questions[0]["question_id"], "chosen_option": 1}]},
+    )
+
+    with SessionLocal() as db:
+        attempt = db.get(AssessmentAttempt, attempt_id)
+        assert attempt is not None
+        attempt.deadline_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+
+    resumed = client.post(f"/api/assessments/{created['assessment_id']}/attempts",
+                          headers=student["headers"])
+    assert resumed.status_code == 201, resumed.text
+    assert resumed.json()["attempt_id"] != attempt_id
+
+    prior = client.get(f"/api/assessments/attempts/{attempt_id}", headers=student["headers"])
+    assert prior.status_code == 200, prior.text
+    assert prior.json()["status"] == "graded"
+    assert prior.json()["auto_submitted"] is True
 
 
 def test_teacher_can_read_attempt_events_for_owned_assessment(client, teacher, student,

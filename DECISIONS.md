@@ -2,6 +2,25 @@
 
 This log records implementation choices for the end-to-end completion pass.
 
+## 2026-10-14
+
+- **Restore Neon PostgreSQL as the managed PostgreSQL system of record.** Cloud
+  PostgreSQL is provided by Neon. The backend connects to Neon PostgreSQL over TLS/SSL
+  (`sslmode=require`) using the psycopg 3 driver (`postgresql+psycopg://`).
+  Database engine configuration enables `pool_pre_ping` for resilience against Neon
+  compute autosuspension. Connection strings prefixed with `postgres://` or
+  `postgresql://` are normalized automatically to `postgresql+psycopg://`.
+  Local SQLite remains the explicit application fallback for tests and offline
+  development.
+
+## 2026-10-12
+
+- **Use managed PostgreSQL as the system of record.** The backend keeps
+  SQLAlchemy, Alembic, and psycopg; Compose no longer starts a local PostgreSQL
+  container. Each environment supplies its managed `DATABASE_URL` privately.
+  Local SQLite remains the explicit application fallback for tests and offline
+  development.
+
 ## 2026-09-28
 
 - **Complete the application flow across API and UI.** The earlier scope left populated route files untouched; the follow-up asked for the whole project to work, so placeholder routes and the health-only screen were wired/replaced.

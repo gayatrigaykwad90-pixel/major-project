@@ -48,6 +48,33 @@ def _is_expired(attempt: AssessmentAttempt) -> bool:
     return deadline is not None and datetime.now(timezone.utc) > deadline
 
 
+def _expire_attempt(db: Session, attempt: AssessmentAttempt, *,
+                   assessment: Assessment | None = None,
+                   profile: StudentProfile | None = None,
+                   questions: list[AssessmentQuestion] | None = None) -> bool:
+    """Finalize an expired attempt once, together with its evidence pipeline.
+
+    Repeated calls are safe: an already-graded attempt is left untouched and no
+    duplicate evidence rows or score records are created.
+    """
+    if attempt.status == "graded":
+        return False
+    if assessment is None:
+        assessment = db.get(Assessment, attempt.assessment_id)
+    if assessment is None:
+        raise not_found("Assessment")
+    if questions is None:
+        questions = _questions(db, assessment.id)
+    if profile is None:
+        profile = db.get(StudentProfile, attempt.student_id)
+    if profile is not None:
+        _finalize(db, attempt, questions, assessment, auto_submitted=True)
+        record_assessment_evidence(db, profile, assessment)
+    else:
+        _finalize(db, attempt, questions, assessment, auto_submitted=True)
+    return True
+
+
 def effective_percentage(attempt: AssessmentAttempt) -> float:
     """Teacher override wins when present; the automated score stays stored."""
     if attempt.override_percentage is not None:
@@ -412,8 +439,7 @@ def start_attempt(db: Session, user_id: int, assessment_id: int) -> dict:
         answers = _answers_for(db, open_attempt.id)
         return _attempt_payload(db, open_attempt, assessment, questions, answers, include_keys=False)
     if open_attempt is not None:  # expired while unsubmitted — grade what was saved
-        _finalize(db, open_attempt, questions, assessment, auto_submitted=True)
-        record_assessment_evidence(db, profile, assessment)
+        _expire_attempt(db, open_attempt, assessment=assessment, profile=profile, questions=questions)
     next_number = (db.scalar(select(func.max(AssessmentAttempt.attempt_number)).where(
         AssessmentAttempt.assessment_id == assessment.id,
         AssessmentAttempt.student_id == profile.id)) or 0) + 1
@@ -558,8 +584,7 @@ def save_answers(db: Session, user_id: int, attempt_id: int, answers: list[dict]
     assessment = db.get(Assessment, attempt.assessment_id)
     questions = _questions(db, assessment.id)
     if _is_expired(attempt):  # timer ran out mid-save: grade what is on disk
-        _finalize(db, attempt, questions, assessment, auto_submitted=True)
-        record_assessment_evidence(db, profile, assessment)
+        _expire_attempt(db, attempt, assessment=assessment, profile=profile, questions=questions)
         return _attempt_payload(db, attempt, assessment, questions, _answers_for(db, attempt.id),
                                 include_keys=True)
     _validate_answer_keys(questions, answers)
@@ -590,7 +615,7 @@ def record_attempt_event(db: Session, user_id: int, attempt_id: int, event_type:
     if attempt.status != "in_progress":
         raise _conflict("Attempt is already closed.", "ATTEMPT_NOT_ACTIVE")
     if _is_expired(attempt):
-        _expire_attempt(db, attempt)
+        _expire_attempt(db, attempt, assessment=assessment, profile=profile)
         raise _conflict("Attempt time has expired.", "ATTEMPT_EXPIRED")
     if assessment.tab_switch_monitoring is False and event_type in {"TAB_SWITCH", "WINDOW_BLUR"}:
         raise _conflict("Tab monitoring is disabled for this assessment.", "EVENT_TYPE_DISABLED")
@@ -631,8 +656,10 @@ def _limit_reached(assessment: Assessment, violation_count: int) -> bool:
 def attempt_events(db: Session, user_id: int, attempt_id: int) -> dict:
     """The student's own event history plus the authoritative count."""
     _, attempt = _owned_attempt(db, user_id, attempt_id)
-    total = _violation_count(db, attempt.id)
     assessment = db.get(Assessment, attempt.assessment_id)
+    if attempt.status == "in_progress" and _is_expired(attempt):
+        _expire_attempt(db, attempt, assessment=assessment)
+    total = _violation_count(db, attempt.id)
     return {"attempt_id": attempt.id, "violation_count": total,
             "violation_limit_reached": _limit_reached(assessment, total) if assessment else False,
             "events": _event_rows(db, attempt.id)}
@@ -646,11 +673,14 @@ def submit_attempt(db: Session, user_id: int, attempt_id: int, answers: list[dic
     if attempt.status == "graded":  # duplicate submit: canonical conflict, never re-graded
         raise _conflict("This attempt has already been submitted.",
                         "ATTEMPT_ALREADY_SUBMITTED")
+    expired = _is_expired(attempt)
+    if expired:
+        _expire_attempt(db, attempt, assessment=assessment, profile=profile, questions=questions)
+        return _attempt_payload(db, attempt, assessment, questions, _answers_for(db, attempt.id),
+                                include_keys=True)
     _validate_answer_keys(questions, answers)
-    # Past the deadline only answers already on disk count; late arrivals are dropped.
-    if not _is_expired(attempt):
-        _upsert_answers(db, attempt, answers, {question.id for question in questions})
-    _finalize(db, attempt, questions, assessment, auto_submitted=_is_expired(attempt))
+    _upsert_answers(db, attempt, answers, {question.id for question in questions})
+    _finalize(db, attempt, questions, assessment, auto_submitted=False)
     record_assessment_evidence(db, profile, assessment)
     return _attempt_payload(db, attempt, assessment, questions, _answers_for(db, attempt.id),
                             include_keys=True)
@@ -668,6 +698,8 @@ def get_attempt_result(db: Session, user_id: int, attempt_id: int) -> dict:
     """
     profile, attempt = _owned_attempt(db, user_id, attempt_id)
     assessment = db.get(Assessment, attempt.assessment_id)
+    if attempt.status == "in_progress" and _is_expired(attempt):
+        _expire_attempt(db, attempt, assessment=assessment, profile=profile)
     questions = _questions(db, assessment.id)
     payload = _attempt_payload(db, attempt, assessment, questions, _answers_for(db, attempt.id),
                                include_keys=True)

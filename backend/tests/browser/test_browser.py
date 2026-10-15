@@ -163,8 +163,30 @@ def sign_in(sid, email, password):
         return False
     if not click_button(sid, "Log in"):
         return False
-    if not wait_for(sid, "return !!document.querySelector('input[type=email]')"):
+    # The landing "Log in" CTA opens the role-selection step; pick the chip that
+    # matches the demo account so the auth form opens pre-labelled with it.
+    if not wait_for(
+        sid,
+        "return !!document.querySelector('input[type=email]')"
+        " || !!document.querySelector('.role-option')",
+    ):
         return False
+    if not js(sid, "return !!document.querySelector('input[type=email]')"):
+        role = {
+            "rahul@example.com": "student",
+            "teacher@example.com": "teacher",
+            "admin@example.com": "admin",
+        }.get(email)
+        picked = role and js(
+            sid,
+            "const el = document.querySelector('.role-option[data-role=\"' + arguments[0] + '\"]');"
+            "if (!el) return false; el.click(); return true;",
+            role,
+        )
+        if not picked:
+            return False
+        if not wait_for(sid, "return !!document.querySelector('input[type=email]')"):
+            return False
     send_keys(sid, "input[type=email]", email)
     send_keys(sid, "input[type=password]", password)
     click_button(sid, "Sign in")

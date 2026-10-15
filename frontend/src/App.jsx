@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { navigate, useHashRoute } from "./router";
 import { request } from "./services/api";
 import { getMe } from "./services/authApi";
 import { getCareers } from "./services/careerApi";
@@ -72,6 +73,25 @@ const NAV_FOR_ROLE = {
   teacher: [{ id: "teacher", label: "Dashboard" }, { id: "students", label: "Students" }, { id: "assessments", label: "Assessments" }],
   placement_admin: [{ id: "admin", label: "Dashboard" }, { id: "adminAnalytics", label: "Analytics" }],
 };
+/* URL-facing role slugs. Login/register routes carry the role picked on the
+   landing page so the form can name the account type it opens — but only as a
+   label: the account's real role always comes back from GET /auth/me. */
+const SLUG_FOR_ROLE = { student: "student", teacher: "teacher", placement_admin: "admin" };
+const ROLE_FOR_SLUG = {
+  student: "student", teacher: "teacher",
+  admin: "placement_admin", administrator: "placement_admin", placement_admin: "placement_admin",
+};
+const ROLE_LABEL = { student: "Student", teacher: "Teacher", placement_admin: "Administrator" };
+const ROLE_PICKER = [
+  { role: "student", slug: "student", label: "Student", blurb: "Track skills, take assessments, and plan your path to a career." },
+  { role: "teacher", slug: "teacher", label: "Teacher", blurb: "Run classrooms, guide students, and publish assessments." },
+  { role: "placement_admin", slug: "admin", label: "Administrator", blurb: "See institution-level placement analytics — aggregates only." },
+];
+const normaliseRoleParam = value => ROLE_FOR_SLUG[value] || null;
+/* The three routes that render for signed-out visitors; anything else with no
+   session redirects to `/` (the landing page) instead of looping. */
+const LOGGED_OUT_PATHS = new Set(["choose-role", "login", "register"]);
+
 const blankProfile = { university: "", degree: "", graduation_year: "", target_career_id: "" };
 const bucketTone = { strong: "met", moderate: "medium", weak: "high", missing: "critical" };
 
@@ -102,14 +122,9 @@ function Bucket({ value }) {
   return <span className={`badge tone-${bucketTone[value] || "medium"}`}>{String(value).replaceAll("_", " ")}</span>;
 }
 
-/* The token only carries the subject and role; expose both so the shell can
-   label the account without inventing a name the API never returns. */
-function claims(token) {
-  try {
-    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return { role: payload.role || "student" };
-  } catch { return { role: "student" }; }
-}
+/* The token itself is never decoded for authorization here anymore: `role`
+   stays null until GET /auth/me returns the identity FastAPI re-verifies per
+   request (RBAC runs against the persisted role, not the JWT claim). */
 
 function Panel({ title, intro, action, children }) {
   return (
@@ -130,24 +145,74 @@ function Empty({ children = "Nothing to show yet. Add a career target and your s
   return <p className="empty">{children}</p>;
 }
 
-function AuthScreen({ initialMode = "login", onBack }) {
-  const { login, register } = useAuth();
-  const [mode, setMode] = useState(initialMode), [email, setEmail] = useState(""), [password, setPassword] = useState(""), [name, setName] = useState("");
+function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
+  const { login, register, logout } = useAuth();
+  const [email, setEmail] = useState(""), [password, setPassword] = useState(""), [name, setName] = useState("");
   const [error, setError] = useState(""), [busy, setBusy] = useState(false);
-  const isLogin = mode === "login";
+  const [actualRole, setActualRole] = useState(null);
+  const isLogin = mode !== "register";
+  const authPath = isLogin ? "login" : "register";
+  const roleLabel = selectedRole ? ROLE_LABEL[selectedRole] : null;
+
+  /* Switching mode or role starts the attempt over: a role-mismatch warning
+     must not follow the user into the next sign-in. */
+  useEffect(() => { setError(""); setActualRole(null); }, [mode, selectedRole]);
+
   async function submit(event) {
-    event.preventDefault(); setError(""); setBusy(true);
-    try { isLogin ? await login(email, password) : await register(email, password, name); }
-    catch (e) { setError(e.message); }
-    finally { setBusy(false); }
+    event.preventDefault(); setError(""); setActualRole(null); setBusy(true); onFlow(true);
+    try {
+      if (isLogin) await login(email, password);
+      else await register(email, password, name);
+      /* The token is stored now, but the workspace it may open is the server's
+         call: GET /auth/me re-derives role from the session, and a selected
+         role that disagrees with it ends the session instead of routing in. */
+      const who = await getMe();
+      if (selectedRole && who.role !== selectedRole) {
+        setActualRole(who.role);
+        logout();
+        setError(`This account is a ${ROLE_LABEL[who.role] || who.role} account, but the ${roleLabel} sign-in was opened. No session was kept — switch below or sign in with the matching account.`);
+        return;
+      }
+      onVerified(who);
+      navigate(`/dashboard/${SLUG_FOR_ROLE[who.role] || "student"}`, { replace: true });
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); onFlow(false); }
   }
-  function switchMode() { setError(""); setMode(isLogin ? "register" : "login"); }
+  const pickRole = role => navigate(`/${authPath}?role=${SLUG_FOR_ROLE[role]}`);
+  const switchMode = () => navigate(`/${isLogin ? "register" : "login"}${selectedRole ? `?role=${SLUG_FOR_ROLE[selectedRole]}` : ""}`);
+  const rolePicker = (
+    <>
+      <div className="auth-role-picker" role="group" aria-label="Account type">
+        {ROLE_PICKER.map(option => (
+          <button
+            key={option.role} type="button" data-role={option.slug}
+            className={`auth-role-chip${selectedRole === option.role ? " is-active" : ""}`}
+            aria-pressed={selectedRole === option.role}
+            onClick={() => pickRole(option.role)}
+          >{option.label}</button>
+        ))}
+      </div>
+      <p className="auth-role-note">
+        {roleLabel
+          ? <>{isLogin ? "Signing in to the" : "Creating a"} <b>{roleLabel}</b> {isLogin ? "workspace." : "account."}</>
+          : "Select the account type you'll use."}
+      </p>
+    </>
+  );
   const form = (
     <form onSubmit={submit} className="stack">
       {!isLogin && <label>Full name<input autoComplete="name" required value={name} onChange={e => setName(e.target.value)} /></label>}
       <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label>Password<input type="password" minLength="8" autoComplete={isLogin ? "current-password" : "new-password"} required value={password} onChange={e => setPassword(e.target.value)} /></label>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {actualRole && (
+        <div className="auth-mismatch-actions">
+          <button type="button" className="secondary" onClick={() => navigate(`/login?role=${SLUG_FOR_ROLE[actualRole]}`)}>
+            Go to the {ROLE_LABEL[actualRole]} sign-in
+          </button>
+          <button type="button" onClick={() => navigate("/choose-role?mode=login")}>Choose a different role</button>
+        </div>
+      )}
       <button className="primary" disabled={busy}>{busy ? "Please wait…" : isLogin ? "Sign in" : "Create account"}</button>
     </form>
   );
@@ -159,6 +224,29 @@ function AuthScreen({ initialMode = "login", onBack }) {
     </p>
   );
 
+  /* Registration stays student-only: the API always creates a student account
+     (elevated roles are operator-provisioned), so a teacher/administrator
+     selection gets an explanation instead of a form that could only ever
+     produce a role mismatch. */
+  if (!isLogin && selectedRole && selectedRole !== "student") {
+    const slug = SLUG_FOR_ROLE[selectedRole];
+    return (
+      <main className="auth-wrap">
+        <section className="auth-card">
+          <div className="brand-mark">EG</div>
+          <p className="eyebrow">EduGraph · Skill intelligence</p>
+          <h1>Create your {roleLabel} account</h1>
+          <p className="muted">Teacher and administrator accounts are provisioned by your institution — self-registration always creates a student account.</p>
+          <div className="stack">
+            <button type="button" className="primary" onClick={() => navigate("/register?role=student")}>Create a student account</button>
+            <button type="button" className="secondary" onClick={() => navigate(`/login?role=${slug}`)}>I already have an account</button>
+          </div>
+          <p className="auth-switch">Or <button type="button" onClick={() => navigate("/choose-role?mode=register")}>pick a different role</button> · <button type="button" onClick={onBack}>Back to home</button></p>
+        </section>
+      </main>
+    );
+  }
+
   if (!isLogin) {
     return (
       <main className="auth-wrap">
@@ -167,6 +255,7 @@ function AuthScreen({ initialMode = "login", onBack }) {
           <p className="eyebrow">EduGraph · Skill intelligence</p>
           <h1>Create your free account</h1>
           <p className="muted">Free forever · No credit card needed. Map your evidence to career skills and build a focused learning plan.</p>
+          {rolePicker}
           {form}
           {switcher}
         </section>
@@ -200,6 +289,7 @@ function AuthScreen({ initialMode = "login", onBack }) {
         <div className="auth-form-inner">
           <h1>Welcome back</h1>
           <p className="auth-switch">Don&apos;t have an account? <button type="button" onClick={switchMode}>Sign up free</button></p>
+          {rolePicker}
           {form}
           <div className="auth-divider">or</div>
           {onBack && <button type="button" className="secondary" onClick={onBack}>Back to home</button>}
@@ -210,35 +300,116 @@ function AuthScreen({ initialMode = "login", onBack }) {
 }
 
 
-/* Logged-out flow: the Figma Home page is the front door; Log in / Get started /
-   Create account all swap in the auth screens. Explore demo opens sign-in too,
+/* Logged-out flow, URL-driven: `/` is the Figma Home page (the front door),
+   `#/choose-role` is the Student / Teacher / Administrator selection every
+   landing CTA funnels through, and `#/login` / `#/register` open the auth
+   screen pre-labelled with the chosen role. Explore demo opens sign-in too,
    because every workspace call is authenticated — there is no anonymous mode. */
-function LoggedOut() {
-  const [view, setView] = useState(null);
-  if (view) return <AuthScreen initialMode={view} onBack={() => setView(null)} />;
-  const openAuth = mode => setView(mode);
+function LoggedOut({ route, onVerified, onFlow }) {
+  const view = route.path[0] || "";
+  const mode = route.query.get("mode") === "register" ? "register" : "login";
+  if (view === "choose-role") return <RoleSelect mode={mode} />;
+  if (view === "login" || view === "register") {
+    return (
+      <AuthScreen
+        mode={view}
+        selectedRole={normaliseRoleParam(route.query.get("role"))}
+        onVerified={onVerified}
+        onFlow={onFlow}
+        onBack={() => navigate("/")}
+      />
+    );
+  }
+  const openRoles = chosen => navigate(`/choose-role?mode=${chosen}`);
   return (
     <div className="page">
       <header className="landing-header">
         <div className="landing-header-inner">
-          <button type="button" className="brand" onClick={() => openAuth(null)}>
+          <button type="button" className="brand" onClick={() => navigate("/")}>
             <span className="brand-mark">EG</span>
             <span className="brand-name">EduGraph</span>
           </button>
           <div className="landing-header-actions">
-            <button type="button" className="secondary" onClick={() => openAuth("login")}>Log in</button>
-            <button type="button" className="primary" onClick={() => openAuth("register")}>Get started</button>
+            <button type="button" className="secondary" onClick={() => openRoles("login")}>Log in</button>
+            <button type="button" className="primary" onClick={() => openRoles("register")}>Get started</button>
           </div>
         </div>
       </header>
-      <LandingPage onAuthAction={openAuth} onExploreDemo={() => openAuth("login")} />
-      <Footer onNavigate={() => openAuth("login")} />
+      <LandingPage onAuthAction={openRoles} onExploreDemo={() => openRoles("login")} />
+      <Footer onNavigate={() => openRoles("login")} />
     </div>
+  );
+}
+
+/* Role selection: the step between the landing page and the auth form. Each
+   option carries data-role so tests and deep links can target it directly. */
+function RoleSelect({ mode }) {
+  const isRegister = mode === "register";
+  return (
+    <main className="auth-wrap">
+      <section className="auth-card role-select-card">
+        <div className="brand-mark">EG</div>
+        <p className="eyebrow">EduGraph · Skill intelligence</p>
+        <h1>How do you use EduGraph?</h1>
+        <p className="muted">Pick your role to open the right {isRegister ? "sign-up" : "sign-in"}.</p>
+        <div className="role-options">
+          {ROLE_PICKER.map(option => (
+            <button
+              key={option.role} type="button" className="role-option" data-role={option.slug}
+              onClick={() => navigate(`/${isRegister ? "register" : "login"}?role=${option.slug}`)}
+            >
+              <b>{option.label}</b>
+              <span>{option.blurb}</span>
+            </button>
+          ))}
+        </div>
+        <p className="auth-switch">
+          {isRegister
+            ? <>Already registered? <button type="button" onClick={() => navigate("/login")}>Sign in</button></>
+            : <>New here? <button type="button" onClick={() => navigate("/register")}>Create an account</button></>}
+          {" · "}<button type="button" onClick={() => navigate("/")}>Back to home</button>
+        </p>
+      </section>
+    </main>
+  );
+}
+
+/* Interstitial while GET /auth/me verifies a restored session (or while a
+   signed-in visitor sits on an auth route until the guard re-routes them). */
+function SessionScreen({ status = "Verifying your session…" }) {
+  return (
+    <main className="auth-wrap">
+      <section className="auth-card">
+        <div className="brand-mark">EG</div>
+        <p className="eyebrow">EduGraph · Skill intelligence</p>
+        <h1>Just a moment</h1>
+        <p className="muted">{status} We check your role with the server before opening a workspace.</p>
+      </section>
+    </main>
+  );
+}
+
+function SessionError({ message, onRetry, onSignOut }) {
+  return (
+    <main className="auth-wrap">
+      <section className="auth-card">
+        <div className="brand-mark">EG</div>
+        <p className="eyebrow">EduGraph · Skill intelligence</p>
+        <h1>Can&apos;t open your workspace</h1>
+        <p className="muted">{message}</p>
+        <div className="stack">
+          <button type="button" className="primary" onClick={onRetry}>Try again</button>
+          <button type="button" className="secondary" onClick={onSignOut}>Sign out</button>
+        </div>
+      </section>
+    </main>
   );
 }
 
 function App() {
   const { token, logout } = useAuth();
+  const route = useHashRoute();
+  const onAuthScreen = route.path[0] === "login" || route.path[0] === "register";
   const [section, setSection] = useState("Overview"), [profile, setProfile] = useState(blankProfile), [careers, setCareers] = useState([]);
   const [readiness, setReadiness] = useState(null), [skills, setSkills] = useState([]), [gaps, setGaps] = useState([]), [path, setPath] = useState([]);
   const [resources, setResources] = useState([]), [curriculumGaps, setCurriculumGaps] = useState([]), [progress, setProgress] = useState([]);
@@ -249,8 +420,11 @@ function App() {
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [apiState, setApiState] = useState("checking"), [, setLoaded] = useState(false);
   const [me, setMe] = useState(null);
+  const [meError, setMeError] = useState(""), [authFlow, setAuthFlow] = useState(false);
   const [staffDashboard, setStaffDashboard] = useState(null), [studentDashboard, setStudentDashboard] = useState(null);
-  const { role } = useMemo(() => claims(token), [token]);
+  /* Verified identity: null until GET /auth/me answers, so no data effect,
+     nav allowlist, or renderer runs off an unverified client-side claim. */
+  const role = me?.role ?? null;
   const allowedSections = useMemo(() => SECTIONS_FOR_ROLE[role] || SECTIONS_FOR_ROLE.student, [role]);
   const [form, setForm] = useState(blankProfile);
   const careerRequests = useRef(new Set());
@@ -271,7 +445,6 @@ function App() {
     if (!token) return;
     let active = true;
     getCareers().then(c => { if (active) { setCareers(c); setApiState("online"); } }).catch(e => { if (active) { setError(e.message); setApiState("offline"); setLoaded(true); } });
-    getMe().then(m => { if (active) setMe(m); }).catch(() => { if (active) setMe(null); });
     if (role === "student") getProfile().then(p => {
       if (!active) return;
       setProfile(p); setForm({ university: p.university || "", degree: p.degree || "", graduation_year: p.graduation_year || "", target_career_id: p.target_career_id || "" });
@@ -346,6 +519,38 @@ function App() {
     return () => { active = false; };
   }, [token, role, section, careers]);
 
+  /* Session verification: every signed-in render waits for GET /auth/me, the
+     endpoint FastAPI re-authorizes against the persisted role. While an
+     AuthScreen submit is in flight (authFlow) that screen runs the same check
+     itself, so the two never race and a role mismatch can show its message
+     before any redirect fires. */
+  const needsSessionCheck = Boolean(token) && !me && !meError && !authFlow;
+  useEffect(() => {
+    if (!needsSessionCheck) return;
+    let active = true;
+    getMe()
+      .then(m => { if (active) setMe(m); })
+      .catch(e => {
+        if (!active) return;
+        if (e.status === 401) setMe(null); // the 401 handler already ended the session
+        else setMeError(e.message);
+      });
+    return () => { active = false; };
+  }, [needsSessionCheck]);
+  useEffect(() => { if (!token) { setMe(null); setMeError(""); } }, [token]);
+  useEffect(() => { if (!onAuthScreen) setAuthFlow(false); }, [onAuthScreen]);
+
+  /* Route guards replace (never push) so Back cannot oscillate between a
+     blocked URL and its redirect: signed out, only /, choose-role, login and
+     register render — anything else resolves to the landing page; signed in,
+     every URL resolves to /dashboard/<verified-role-slug>. */
+  const homeRoute = me ? `/dashboard/${SLUG_FOR_ROLE[me.role] || "student"}` : null;
+  const roleRouteOk = route.path[0] === "dashboard" && route.path[1] === SLUG_FOR_ROLE[me?.role];
+  const redirectTarget = !token
+    ? (route.path[0] && !LOGGED_OUT_PATHS.has(route.path[0]) ? "/" : null)
+    : (me && !authFlow && !roleRouteOk ? homeRoute : null);
+  useEffect(() => { if (redirectTarget) navigate(redirectTarget, { replace: true }); }, [redirectTarget]);
+
   async function saveProfile(event) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
@@ -401,6 +606,9 @@ function App() {
   }
 
   const isStudent = role === "student";
+  const staffGreeting = me?.full_name?.trim()
+    ? `${greeting()}, ${me.full_name.trim().split(/\s+/)[0]}`
+    : greeting();
   const targetCareer = careers.find(career => career.id === Number(profile?.target_career_id)) || null;
   const proficiencyById = useMemo(() => Object.fromEntries(skills.map(skill => [skill.skill_id, skill.proficiency])), [skills]);
   /* prefer the on-demand gap analysis, but fall back to the readiness payload
@@ -410,7 +618,15 @@ function App() {
   const openGaps = gapItems.filter(gap => gap.bucket !== "strong");
   const metGaps = gapItems.filter(gap => gap.bucket === "strong");
   const filteredGaps = gapFilter === "met" ? metGaps : gapFilter === "open" ? openGaps : gapItems;
-  if (!token) return <LoggedOut />;
+  if (!token) return <LoggedOut route={route} onVerified={setMe} onFlow={setAuthFlow} />;
+  /* A submit in flight owns the auth screen: the token it just stored must not
+     remount the form (the mismatch message lives there), so LoggedOut stays up
+     until AuthScreen routes to the dashboard or logs the session back out. */
+  if (onAuthScreen && authFlow) return <LoggedOut route={route} onVerified={setMe} onFlow={setAuthFlow} />;
+  if (meError) return <SessionError message={meError} onRetry={() => setMeError("")} onSignOut={logout} />;
+  /* Verified session, but the URL still points at an auth route (or a wrong
+     dashboard): hold here — the redirect effect above rewrites it. */
+  if (!me || onAuthScreen) return <SessionScreen />;
 
   const [heading, headingCopy] = PAGE_HEAD[section] || [section, ""];
 
@@ -601,7 +817,7 @@ function App() {
           </>
         )}
 
-        {role === "teacher" && section === "Teacher dashboard" && <TeacherDashboard data={staffDashboard} greeting={greeting()} onNavigate={go}/>}
+        {role === "teacher" && section === "Teacher dashboard" && <TeacherDashboard data={staffDashboard} greeting={staffGreeting} onNavigate={go}/>}
 
         {role === "teacher" && section === "Teacher students" && (
           <Panel title="Students in your classrooms" intro="Readiness and top gaps come from each student's own evidence; your notes stay between you and the student.">
@@ -611,7 +827,7 @@ function App() {
 
         {role === "teacher" && section === "Teacher assessments" && <TeacherAssessments onRefresh={refresh}/>}
 
-        {role === "placement_admin" && section === "Admin dashboard" && <AdminDashboard data={staffDashboard} greeting={greeting()}/>}
+        {role === "placement_admin" && section === "Admin dashboard" && <AdminDashboard data={staffDashboard} greeting={staffGreeting}/>}
 
         {role === "placement_admin" && section === "Admin analytics" && (
           <Panel title="Career readiness analytics" intro="Aggregate, career-level figures — never individual student records.">
@@ -699,7 +915,7 @@ function AdminAnalytics() {
   if (error) return <p className="error">{error}</p>;
   return (
     <>
-      <p className="muted">{overview?.total_students ?? 0} student profiles across {overview?.career_distribution?.length ?? 0} career groups.</p>
+      <p className="muted">{overview ? (overview.total_students == null ? "Suppressed for privacy" : `${overview.total_students} student profiles`) : "Loading student count…"}. Career detail is shown only when every cohort meets the five-student threshold.</p>
       <div className="career-grid">
         {rows.map(row => (
           <article className="career-card" key={row.career_id}>
@@ -709,6 +925,7 @@ function AdminAnalytics() {
           </article>
         ))}
       </div>
+      {!rows.length && <p className="muted">Career analytics are unavailable when a cohort has fewer than five students.</p>}
     </>
   );
 }
@@ -716,6 +933,5 @@ function AdminAnalytics() {
 export default function RootApp() {
   return <AuthProvider><App /></AuthProvider>;
 }
-
 
 

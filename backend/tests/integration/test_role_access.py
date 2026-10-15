@@ -218,5 +218,5 @@ def test_admin_dashboard_contains_aggregates_only(client, admin, targeted_studen
         "classroom_id",
     ):
         assert private_key not in serialized
-    assert payload["total_students"] >= 1
+    assert payload["total_students"] is None or payload["total_students"] >= 5
     assert "assessment_summary" in payload and "learning_activity" in payload

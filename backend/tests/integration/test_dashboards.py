@@ -57,7 +57,7 @@ def test_admin_dashboard_is_aggregate_only_and_role_guarded(client, admin, teach
     payload = client.get(
         "/api/admin/analytics/dashboard?student_id=1", headers=admin["headers"]
     ).json()
-    assert payload["total_students"] >= 0
+    assert payload["total_students"] is None or payload["total_students"] >= 5
     assert "assessment_summary" in payload
     assert "learning_activity" in payload
     forbidden_fields = {

@@ -19,6 +19,8 @@ PASSWORD = "secure-password"
 _TEMP_ROOT = Path(tempfile.mkdtemp(prefix="edugraph-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{_TEMP_ROOT / 'tests.db'}"
 os.environ["UPLOAD_DIR"] = str(_TEMP_ROOT / "uploads")
+os.environ["APP_ENV"] = "development"
+os.environ["ALLOW_DEMO_ACCOUNTS"] = "false"
 os.environ["JWT_SECRET"] = "test-only-secret"
 os.environ["NEO4J_URI"] = "bolt://localhost:1"
 os.environ["NEO4J_PASSWORD"] = "unused"
@@ -225,13 +227,15 @@ def targeted_student(client, student, reference_data):
 
 
 @pytest.fixture(autouse=True)
-def _reset_login_rate_limiter():
-    """Every test starts and ends with an empty failed-login throttle."""
-    from app.core.rate_limit import login_rate_limiter
+def _reset_rate_limiters():
+    """Every test starts and ends with empty login and upload throttles."""
+    from app.core.rate_limit import login_rate_limiter, upload_rate_limiter
 
     login_rate_limiter.clear()
+    upload_rate_limiter.clear()
     yield
     login_rate_limiter.clear()
+    upload_rate_limiter.clear()
 
 
 def pytest_sessionfinish(session, exitstatus) -> None:

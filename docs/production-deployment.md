@@ -1,7 +1,7 @@
 # Docker Production Deployment
 
-This deployment is intended for a Linux VPS with Docker Compose. It keeps the
-existing development stack unchanged. Caddy accepts public HTTP/HTTPS traffic,
+This deployment is intended for a Linux VPS with Docker Compose and a Neon
+managed PostgreSQL database. Caddy accepts public HTTP/HTTPS traffic,
 serves automatic TLS certificates, and forwards requests to the static frontend.
 The frontend serves the SPA and proxies `/api` to FastAPI. PostgreSQL and FastAPI
 are not published directly to the internet.
@@ -11,16 +11,20 @@ are not published directly to the internet.
 - Point the domain's DNS A/AAAA records at the VPS and allow inbound TCP ports 80
   and 443 (plus UDP 443 for HTTP/3).
 - Install Docker Engine and the Docker Compose plugin on the VPS.
-- Copy `production.env.example` to `.env.production` and set `DOMAIN`, a unique
-  PostgreSQL password, a URL-encoded matching `DATABASE_URL`, and a randomly
+- Create a Neon project, then copy the PostgreSQL connection string
+  from its Console **Connection Details** panel. Copy `production.env.example` to
+  `.env.production` and set `DOMAIN`, `DATABASE_URL`, and a randomly
   generated `JWT_SECRET` of at least 32 characters. Keep `.env.production` out of
-  source control. Use URL-safe characters for the database password, or
-  percent-encode reserved characters in `DATABASE_URL`.
+  source control. Ensure `sslmode=require` is present in the connection string.
+  Prefix the URL with `postgresql+psycopg://` for SQLAlchemy (or let EduGraph's
+  settings normalize `postgresql://`) and percent-encode reserved characters in
+  the database password.
 - Public signup creates student accounts only. The app has no production
   teacher/admin bootstrap command yet, so provision those roles through a
   controlled server-side process before relying on staff features.
-- Do not run `scripts.seed_database` on a public deployment; it creates demo
-  accounts with known credentials.
+- The combined `scripts.seed_database` command is development-only and refuses
+  to run when `APP_ENV=production`, even if `ALLOW_DEMO_ACCOUNTS=true`. Production
+  catalogue setup uses the individual seed commands below and creates no demo users.
 
 Generate secrets on the server with:
 
@@ -60,9 +64,9 @@ docker compose --env-file .env.production -f docker-compose.production.yml up -d
 
 ## Operations
 
-- Back up the `postgres_data` volume regularly and test restoring it. Also back
-  up `uploads_data` if uploaded documents must be retained. Docker volumes on a
-  single VPS are not off-site backups.
+- Configure and test Neon database backups / point-in-time restore. Also back up `uploads_data` if
+  uploaded documents must be retained. Docker volumes on a single VPS are not
+  off-site backups.
 - Monitor `docker compose ... ps` and `docker compose ... logs`; configure VPS
   monitoring and security updates. Restrict SSH and firewall access to the
   minimum required ports.
@@ -71,5 +75,7 @@ docker compose --env-file .env.production -f docker-compose.production.yml up -d
   are required in production.
 - This Compose deployment starts one FastAPI worker. Measure memory use before
   increasing worker count because ML model loading can multiply memory demand.
-- Do not run `scripts.seed_database` on a public instance without first removing
-  or changing its demo credentials.
+- If an earlier version of the combined seed was run against a production
+  database, identify and remove or reset its demo accounts before launch. The
+  production guard prevents future demo seeding; it does not clean up existing
+  accounts.
