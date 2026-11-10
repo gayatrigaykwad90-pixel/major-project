@@ -31,6 +31,7 @@ def client():
     """A TestClient with lifespan applied (same startup path as uvicorn)."""
     from fastapi.testclient import TestClient
 
+    from app import main as app_main
     from app.graph import graph_builder
     from app.main import app
 
@@ -38,32 +39,64 @@ def client():
     # network connectivity timeout against the intentionally unavailable test
     # Neo4j URI; graph projections already have an offline fallback.
     graph_builder.initialize_schema = lambda: False
+    # app.main imports the function directly, so patch its bound reference too;
+    # otherwise TestClient startup still attempts a real Neo4j connection.
+    app_main.initialize_schema = lambda: False
     graph_builder.sync_student_skills = lambda _db, _student_id: False
 
     with TestClient(app) as test_client:
         yield test_client
 
 
-def register(client, *, full_name: str = "Test Student", email: str | None = None) -> dict:
-    """Create a student account and return its email plus auth headers."""
+def register(
+    client,
+    *,
+    full_name: str = "Test Student",
+    email: str | None = None,
+    password: str = PASSWORD,
+) -> dict:
+    """Create, verify through the queued test message, and sign in as a student."""
     email = email or f"{uuid4().hex}@example.com"
     response = client.post(
         "/api/auth/register",
         json={
             "email": email,
-            "password": PASSWORD,
+            "password": password,
             "full_name": full_name,
         },
     )
     assert response.status_code == 201, response.text
-    return {
-        "email": email,
-        "headers": {"Authorization": f"Bearer {response.json()['access_token']}"},
-    }
+    verify_registered_email(client, email)
+    return login(client, email, password)
 
 
-def login(client, email: str) -> dict:
-    response = client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
+def verify_registered_email(client, email: str) -> None:
+    """Test-only bridge that reads the queued message, never production API output."""
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import EmailNotificationOutbox
+
+    with SessionLocal() as db:
+        message = db.scalar(
+            select(EmailNotificationOutbox)
+            .where(
+                EmailNotificationOutbox.recipient_email == email.lower(),
+                EmailNotificationOutbox.notification_type == "email_verification",
+            )
+            .order_by(EmailNotificationOutbox.id.desc())
+        )
+        assert message is not None
+        event_key = message.event_key
+    from app.services.email_verification import verification_token_for_event
+
+    token = verification_token_for_event(event_key)
+    verified = client.post("/api/auth/verify-email", json={"token": token})
+    assert verified.status_code == 200, verified.text
+
+
+def login(client, email: str, password: str = PASSWORD) -> dict:
+    response = client.post("/api/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200, response.text
     return {
         "email": email,
@@ -229,13 +262,20 @@ def targeted_student(client, student, reference_data):
 @pytest.fixture(autouse=True)
 def _reset_rate_limiters():
     """Every test starts and ends with empty login and upload throttles."""
-    from app.core.rate_limit import login_rate_limiter, upload_rate_limiter
+    from app.api.routes.auth import verification_account_limiter, verification_ip_limiter
+    from app.core.rate_limit import ai_coach_rate_limiter, login_rate_limiter, upload_rate_limiter
 
     login_rate_limiter.clear()
     upload_rate_limiter.clear()
+    ai_coach_rate_limiter.clear()
+    verification_ip_limiter.clear()
+    verification_account_limiter.clear()
     yield
     login_rate_limiter.clear()
     upload_rate_limiter.clear()
+    ai_coach_rate_limiter.clear()
+    verification_ip_limiter.clear()
+    verification_account_limiter.clear()
 
 
 def pytest_sessionfinish(session, exitstatus) -> None:

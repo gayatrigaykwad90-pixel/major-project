@@ -709,6 +709,31 @@ select {
 .auth-card > .muted { margin: var(--sp-2) 0 var(--sp-6); }
 .auth-card .error { margin: calc(var(--sp-1) * -1) 0 0; }
 
+/* First-time student onboarding */
+.onboarding-shell { min-height: 100vh; padding: var(--sp-5); background: var(--paper); }
+.onboarding-header { max-width: 1040px; margin: 0 auto var(--sp-5); display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); }
+.onboarding-card { width: min(100%, 1040px); margin: 0 auto; padding: clamp(20px, 4vw, 40px); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
+.onboarding-card h1 { margin: 0 0 var(--sp-2); }
+.onboarding-card > section { margin-top: var(--sp-6); }
+.onboarding-card h2 { margin: 0 0 var(--sp-2); }
+.onboarding-card h3 { margin: var(--sp-4) 0 var(--sp-2); }
+.onboarding-progress { color: var(--teal-dark); font-weight: 700; }
+.onboarding-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); margin: var(--sp-5) 0; }
+.onboarding-step { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink-2); text-align: left; cursor: pointer; }
+.onboarding-step span { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--surface-hover); font-weight: 700; }
+.onboarding-step.is-current { border-color: var(--teal); color: var(--teal-dark); box-shadow: 0 0 0 2px var(--teal-soft); }
+.onboarding-step.is-complete span { background: var(--sage-soft); color: var(--sage); }
+.onboarding-wide { grid-column: 1 / -1; }
+.onboarding-review, .onboarding-claims, .onboarding-analysis { margin-top: var(--sp-5); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-hover); }
+.onboarding-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-6); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.onboarding-footer > div { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.onboarding-claims select[multiple] { min-height: 140px; }
+@media (max-width: 720px) {
+  .onboarding-shell { padding: var(--sp-3); }
+  .onboarding-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .onboarding-footer { align-items: flex-start; flex-direction: column; }
+}
+
 /* ==========================================================================
    Modal — the component existed without a backdrop style, so it rendered
    inline instead of as an overlay.

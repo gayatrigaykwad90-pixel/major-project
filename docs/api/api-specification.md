@@ -6,18 +6,21 @@ Complete reference for the HTTP API served by the FastAPI backend
 same schema is available interactively at `/docs` (Swagger UI) and
 `/openapi.json`.
 
-The endpoint table below is generated from the FastAPI route dependencies,
-so it always matches the code: **51 operations**.
+The endpoint table below is maintained alongside the FastAPI route dependencies.
 
 ## Authentication
 
 - **Type:** JWT bearer — send `Authorization: Bearer <token>`.
   Signed HS256 with `JWT_SECRET`; default lifetime 60 minutes
   (`ACCESS_TOKEN_MINUTES`).
-- **Obtain a token:**
-  - `POST /api/auth/register` → `201` (email, password, full_name)
-  - `POST /api/auth/login` → `200` (email, password)
-  - Both return `TokenResponse`: `{"access_token": "...", "token_type": "bearer"}`.
+- **Obtain a token:** `POST /api/auth/login` → `200` (`TokenResponse`).
+- **Register:** `POST /api/auth/register` creates a student account and queues a
+  verification email; it returns `RegistrationResponse`, never a session token.
+- **Verify:** `POST /api/auth/verify-email` with `{"token": "..."}` consumes a
+  live single-use link. `POST /api/auth/resend-verification` with an email
+  returns the same `202` response whether the address exists or not.
+- Student login and authenticated student API calls require persisted
+  `users.email_verified_at`; teacher and administrator accounts are unaffected.
 - **Identity:** `GET /api/auth/me` derives the caller from the token —
   `{ "id", "email", "full_name", "role" }`. Clients never supply their own
   id or role.
@@ -92,7 +95,9 @@ or the required role. Request/response columns name the Pydantic schema
 | `POST /api/ai/coach` | student | `CoachRequest` | `CoachResponse` | 200 |
 | `POST /api/auth/login` | public | `LoginRequest` | `TokenResponse` | 200 |
 | `GET /api/auth/me` | authenticated | `-` | `-` | 200 |
-| `POST /api/auth/register` | public | `RegisterRequest` | `TokenResponse` | 201 |
+| `POST /api/auth/register` | public | `RegisterRequest` | `RegistrationResponse` | 201 |
+| `POST /api/auth/resend-verification` | public | `VerificationResendRequest` | `VerificationResponse` | 202 |
+| `POST /api/auth/verify-email` | public | `EmailVerificationRequest` | `VerificationResponse` | 200 |
 | `GET /api/assessments` | student | `-` | `list[dict]` | 200 |
 | `GET /api/assessments/attempts/{attempt_id}` | student | `-` | `dict` | 200 |
 | `GET /api/assessments/attempts/{attempt_id}/events` | student | `-` | `dict` | 200 |
@@ -243,7 +248,15 @@ or the required role. Request/response columns name the Pydantic schema
 ```http
 POST /api/auth/register
 { "email": "student@example.com", "password": "choose-a-password", "full_name": "Ada Lovelace" }
-201 { "access_token": "eyJ...", "token_type": "bearer" }
+201 { "message": "Account created. Check your email to verify it.", "verification_required": true }
+
+POST /api/auth/verify-email
+{ "token": "one-time-link-token" }
+200 { "message": "Email verified. You can now sign in." }
+
+POST /api/auth/login
+{ "email": "student@example.com", "password": "choose-a-password" }
+200 { "access_token": "eyJ...", "token_type": "bearer" }
 
 GET /api/auth/me
 Authorization: Bearer eyJ...
@@ -270,7 +283,9 @@ Retry-After: 843
 ## Schema appendix (field lists)
 
 - `LoginRequest(email, password)` · `RegisterRequest(email, password, full_name)`
-  · `TokenResponse(access_token, token_type)`
+  · `RegistrationResponse(message, verification_required)` ·
+  `EmailVerificationRequest(token)` · `VerificationResendRequest(email)` ·
+  `VerificationResponse(message)` · `TokenResponse(access_token, token_type)`
 - `ProfileUpdate(university?, degree?, graduation_year?, target_career_id?)` ·
   `ProfileResponse(+ id, user_id, profile_completion_pct)`
 - `EducationCreate/Read(start_date?, end_date?, institution, degree?[, id])` ·

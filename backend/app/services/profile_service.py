@@ -33,14 +33,25 @@ def update_profile(db: Session, user_id: int, values: dict) -> StudentProfile:
     return profile
 
 
-def profile_completion_pct(db: Session, profile: StudentProfile) -> int:
-    checks = (
+def onboarding_status(db: Session, profile: StudentProfile) -> dict:
+    checks = {
+        "has_education":
         db.scalar(select(Education.id).where(Education.student_id == profile.id).limit(1)) is not None,
+        "has_project":
         db.scalar(select(Project.id).where(Project.student_id == profile.id).limit(1)) is not None,
+        "has_skills":
         db.scalar(select(StudentSkill.id).where(StudentSkill.student_id == profile.id).limit(1)) is not None,
-        profile.target_career_id is not None,
-    )
-    return sum(checks) * 25
+        "has_target_career": profile.target_career_id is not None,
+    }
+    return {
+        **checks,
+        "profile_completion_pct": sum(checks.values()) * 25,
+        "onboarding_complete": all(checks.values()),
+    }
+
+
+def profile_completion_pct(db: Session, profile: StudentProfile) -> int:
+    return onboarding_status(db, profile)["profile_completion_pct"]
 
 
 def create_education(db: Session, profile: StudentProfile, values: dict) -> Education:

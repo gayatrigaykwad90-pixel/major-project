@@ -29,10 +29,11 @@ def ping(user: User = Depends(require_role("student"))):
 
 def _response(db: Session, user: User) -> dict:
     profile = profile_service.get_profile(db, user.id)
+    onboarding = profile_service.onboarding_status(db, profile)
     return {"id": profile.id, "user_id": profile.user_id, "university": profile.university,
             "degree": profile.degree, "graduation_year": profile.graduation_year,
             "target_career_id": profile.target_career_id,
-            "profile_completion_pct": profile_service.profile_completion_pct(db, profile)}
+            **onboarding}
 
 @router.get("", response_model=ProfileResponse)
 def get_profile(db: Session = Depends(get_db), user: User = Depends(require_role("student"))): return _response(db, user)

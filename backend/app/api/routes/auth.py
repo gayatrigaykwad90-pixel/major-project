@@ -1,37 +1,122 @@
+import hashlib
+import logging
+
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import APIError, rate_limited, unauthorized
-from app.core.rate_limit import login_rate_limiter
-from app.core.security import create_access_token
+from app.config import settings
+from app.core.exceptions import APIError, forbidden, rate_limited, unauthorized
+from app.core.rate_limit import (
+    SlidingWindowRateLimiter,
+    login_rate_limiter,
+)
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
+from app.schemas.auth import (
+    EmailVerificationRequest,
+    LoginRequest,
+    RegisterRequest,
+    RegistrationResponse,
+    TokenResponse,
+    VerificationResendRequest,
+    VerificationResponse,
+)
 from app.services import auth_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+logger = logging.getLogger(__name__)
+
+# These throttles follow the existing single-process limiter convention. A
+# multi-worker deployment should move the counters to shared storage.
+verification_ip_limiter = SlidingWindowRateLimiter(
+    settings.email_verification_rate_limit_attempts,
+    settings.email_verification_rate_limit_window_seconds,
+)
+verification_account_limiter = SlidingWindowRateLimiter(
+    settings.email_verification_rate_limit_attempts,
+    settings.email_verification_rate_limit_window_seconds,
+)
+_RESEND_MESSAGE = "If this account needs verification, an email will be sent shortly."
+
+
+@router.post(
+    "/register",
+    response_model=RegistrationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     try:
-        user = auth_service.register(db, payload.email, payload.password, payload.full_name)
+        auth_service.register(db, payload.email, payload.password, payload.full_name)
     except ValueError as exc:
-        raise APIError(409, "Email already registered", "EMAIL_EXISTS") from exc
-    return TokenResponse(access_token=create_access_token(str(user.id), user.role))
+        if str(exc) == "EMAIL_EXISTS":
+            raise APIError(409, "Email already registered", "EMAIL_EXISTS") from exc
+        raise
+    return RegistrationResponse(
+        message=(
+            "Account created. Check your email to verify it."
+            if settings.email_verification_required_for_student_login
+            else "Account created. You can now sign in."
+        ),
+        verification_required=settings.email_verification_required_for_student_login,
+    )
+
+
+@router.post("/verify-email", response_model=VerificationResponse)
+def verify_email(payload: EmailVerificationRequest, db: Session = Depends(get_db)):
+    if not auth_service.verify_email(db, payload.token):
+        raise APIError(400, "Verification link is invalid or expired", "VERIFICATION_TOKEN_INVALID")
+    return VerificationResponse(message="Email verified. You can now sign in.")
+
+
+@router.post(
+    "/resend-verification",
+    response_model=VerificationResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def resend_verification(
+    payload: VerificationResendRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    client_ip = request.client.host if request.client else "unknown"
+    account_key = hashlib.sha256(payload.email.lower().encode("utf-8")).hexdigest()
+    ip_retry_after = verification_ip_limiter.check_and_record(client_ip)
+    if ip_retry_after is None:
+        account_retry_after = verification_account_limiter.check_and_record(account_key)
+    else:
+        # Do not allocate or update attacker-controlled account keys after the
+        # address has already exhausted its allowance.
+        account_retry_after = ip_retry_after
+    if ip_retry_after is None and account_retry_after is None:
+        try:
+            auth_service.resend_verification(db, payload.email)
+        except Exception as exc:
+            db.rollback()
+            # Keep the public response enumeration-resistant and do not expose
+            # outbox/database/provider internals to an unauthenticated caller.
+            logger.warning("verification resend failed error_class=%s", type(exc).__name__)
+    return VerificationResponse(message=_RESEND_MESSAGE)
+
+
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
-    # Failed attempts are throttled per client IP before any credential check;
-    # a successful login clears that IP's counter.
     key = request.client.host if request.client else "unknown"
-    retry_after = login_rate_limiter.retry_after(key)
+    retry_after = login_rate_limiter.check_and_record(key)
     if retry_after is not None:
         raise rate_limited(retry_after)
-    token = auth_service.login(db, payload.email, payload.password)
-    if not token:
-        login_rate_limiter.record_failure(key)
+    user = auth_service.login(db, payload.email, payload.password)
+    if not user:
         raise unauthorized("Invalid email or password", "INVALID_CREDENTIALS")
     login_rate_limiter.reset(key)
-    return TokenResponse(access_token=token)
+    if (
+        user.role == "student"
+        and settings.email_verification_required_for_student_login
+        and user.email_verified_at is None
+    ):
+        raise forbidden("Verify your email before signing in", "EMAIL_NOT_VERIFIED")
+    return TokenResponse(access_token=auth_service.access_token_for(user))
+
 
 @router.get("/me")
 def me(user: User = Depends(get_current_user)):

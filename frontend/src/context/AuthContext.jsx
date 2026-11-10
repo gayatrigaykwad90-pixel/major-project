@@ -14,7 +14,9 @@ export function AuthProvider({ children }) {
   const value = useMemo(() => ({
     token,
     login: async (email, password) => establishSession(await authApi.login(email, password)),
-    register: async (email, password, fullName) => establishSession(await authApi.register(email, password, fullName)),
+    register: async (email, password, fullName) => authApi.register(email, password, fullName),
+    verifyEmail: authApi.verifyEmail,
+    resendVerification: authApi.resendVerification,
     logout: endSession,
   }), [token, establishSession, endSession]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

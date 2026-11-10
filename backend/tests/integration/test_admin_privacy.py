@@ -12,20 +12,13 @@ from app.models.skill import Skill
 from app.models.student import StudentProfile
 from app.models.student_skill import StudentSkill
 from app.models.user import User
+from tests.conftest import register
 
 
 def _register_student(client, suffix: str, index: int) -> dict:
     email = f"admin-privacy-{suffix}-{index}@example.com"
-    response = client.post(
-        "/api/auth/register",
-        json={
-            "email": email,
-            "password": "secure-password",
-            "full_name": f"Privacy Test {suffix}-{index}",
-        },
-    )
-    assert response.status_code == 201, response.text
-    return {"email": email, **response.json()}
+    account = register(client, email=email, full_name=f"Privacy Test {suffix}-{index}")
+    return account
 
 
 class _AggregateQueryResult:

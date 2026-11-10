@@ -4,9 +4,17 @@ Every expected key set below mirrors a component in ``frontend/src/components``
 or a state setter in ``App.jsx``. If a service renames a field, the offending
 component silently renders "undefined", so these tests fail loudly instead.
 """
+
 from collections.abc import Iterable
 
-GAP_ITEM_KEYS = {"skill_id", "skill_name", "importance", "target_proficiency", "proficiency", "bucket"}
+GAP_ITEM_KEYS = {
+    "skill_id",
+    "skill_name",
+    "importance",
+    "target_proficiency",
+    "proficiency",
+    "bucket",
+}
 
 
 def _keys(payload) -> set[str]:
@@ -36,8 +44,20 @@ def test_missing_careers_are_404_not_empty_objects(client, student) -> None:
 
 def test_profile_reports_completion_percentage(client, targeted_student, reference_data) -> None:
     body = client.get("/api/profile", headers=targeted_student["headers"]).json()
-    assert _keys(body) == {"id", "user_id", "university", "degree", "graduation_year",
-                           "target_career_id", "profile_completion_pct"}
+    assert _keys(body) == {
+        "id",
+        "user_id",
+        "university",
+        "degree",
+        "graduation_year",
+        "target_career_id",
+        "profile_completion_pct",
+        "has_education",
+        "has_project",
+        "has_skills",
+        "has_target_career",
+        "onboarding_complete",
+    }
     # Two of the four completion checks (career target + skill evidence) are met.
     assert body["profile_completion_pct"] == 50
     assert body["target_career_id"] == reference_data["career_id"]
@@ -52,13 +72,25 @@ def test_skills_expose_scores_without_raw_evidence(client, targeted_student) -> 
 def test_skill_detail_adds_evidence_rows(client, targeted_student, reference_data) -> None:
     skill_id = reference_data["skill_ids"]["Python"]
     detail = client.get(f"/api/skills/{skill_id}", headers=targeted_student["headers"]).json()
-    assert _keys(detail) == {"skill_id", "skill_name", "proficiency", "confidence", "status", "evidence"}
+    assert _keys(detail) == {
+        "skill_id",
+        "skill_name",
+        "proficiency",
+        "confidence",
+        "status",
+        "evidence",
+    }
     _items_are_subsets(detail["evidence"], {"id", "source_table", "source_id", "strength"})
 
 
-def test_gap_analysis_wraps_items_and_labels_buckets(client, targeted_student, reference_data) -> None:
-    response = client.post("/api/gap-analysis", headers=targeted_student["headers"],
-                           json={"career_id": reference_data["career_id"]})
+def test_gap_analysis_wraps_items_and_labels_buckets(
+    client, targeted_student, reference_data
+) -> None:
+    response = client.post(
+        "/api/gap-analysis",
+        headers=targeted_student["headers"],
+        json={"career_id": reference_data["career_id"]},
+    )
     assert response.status_code == 200
     body = response.json()
     assert _keys(body) == {"career_id", "items"}
@@ -83,8 +115,15 @@ def test_learning_path_steps_exactly_match_the_schema(client, targeted_student) 
     body = client.get("/api/learning-path", headers=targeted_student["headers"]).json()
     assert _keys(body) == {"steps"}
     steps = body["steps"]
-    expected = {"skill_id", "skill_name", "proficiency", "target_proficiency", "importance",
-                "priority", "bucket"}
+    expected = {
+        "skill_id",
+        "skill_name",
+        "proficiency",
+        "target_proficiency",
+        "importance",
+        "priority",
+        "bucket",
+    }
     _items_are_subsets(steps, expected)
     assert _keys(steps[0]) == expected, "frontend/src/App.jsx renders step.bucket on this screen"
     step_names = {step["skill_name"] for step in steps}
@@ -121,7 +160,9 @@ def test_learning_path_steps_exactly_match_the_schema(client, targeted_student) 
 def test_recommendations_are_a_plain_list_ranked_by_relevance(client, targeted_student) -> None:
     body = client.get("/api/recommendations", headers=targeted_student["headers"]).json()
     assert isinstance(body, list), "App.jsx maps over the response, so it must not be wrapped"
-    _items_are_subsets(body, {"id", "title", "url", "resource_type", "description", "skill_ids", "relevance"})
+    _items_are_subsets(
+        body, {"id", "title", "url", "resource_type", "description", "skill_ids", "relevance"}
+    )
     assert all(0 <= row["relevance"] <= 1 for row in body)
     relevance_scores = [row["relevance"] for row in body]
     assert relevance_scores == sorted(relevance_scores, reverse=True)
@@ -130,16 +171,21 @@ def test_recommendations_are_a_plain_list_ranked_by_relevance(client, targeted_s
 def test_curriculum_gap_wraps_gaps_for_the_app_setter(client, targeted_student) -> None:
     body = client.get("/api/curriculum-gap", headers=targeted_student["headers"]).json()
     assert _keys(body) == {"gaps"}
-    _items_are_subsets(body["gaps"], {"skill_id", "skill_name", "importance", "target_proficiency", "reason"})
+    _items_are_subsets(
+        body["gaps"], {"skill_id", "skill_name", "importance", "target_proficiency", "reason"}
+    )
     assert "Python" not in {row["skill_name"] for row in body["gaps"]}, (
         "the fixture course covers Python, so it must not be reported as a curriculum gap"
     )
 
 
-def test_progress_lifecycle_returns_full_timestamps(client, targeted_student, reference_data) -> None:
+def test_progress_lifecycle_returns_full_timestamps(
+    client, targeted_student, reference_data
+) -> None:
     headers = targeted_student["headers"]
-    created = client.post("/api/progress", headers=headers,
-                          json={"resource_id": reference_data["resource_id"]})
+    created = client.post(
+        "/api/progress", headers=headers, json={"resource_id": reference_data["resource_id"]}
+    )
     assert created.status_code == 201
     body = created.json()
     assert _keys(body) == {"id", "student_id", "resource_id", "status", "created_at", "updated_at"}
@@ -148,14 +194,19 @@ def test_progress_lifecycle_returns_full_timestamps(client, targeted_student, re
     listing = client.get("/api/progress", headers=headers).json()
     assert [row["id"] for row in listing] == [body["id"]]
 
-    updated = client.put(f"/api/progress/{body['id']}", headers=headers, json={"status": "completed"})
+    updated = client.put(
+        f"/api/progress/{body['id']}", headers=headers, json={"status": "completed"}
+    )
     assert updated.status_code == 200 and updated.json()["status"] == "completed"
 
 
 def test_what_if_simulation_reports_the_delta(client, targeted_student, reference_data) -> None:
     fastapi_id = reference_data["skill_ids"]["FastAPI"]
-    response = client.post("/api/what-if", headers=targeted_student["headers"],
-                           json={"improvements": {str(fastapi_id): 1.0}})
+    response = client.post(
+        "/api/what-if",
+        headers=targeted_student["headers"],
+        json={"improvements": {str(fastapi_id): 1.0}},
+    )
     assert response.status_code == 200
     body = response.json()
     assert _keys(body) == {"current_score", "simulated_score", "delta", "gaps"}
@@ -174,15 +225,38 @@ def test_admin_analytics_shape(client, admin, teacher, targeted_student, monkeyp
 
     monkeypatch.setattr(admin_routes, "_career_cohorts_reportable", lambda _db: True)
     overview = client.get("/api/admin/analytics/overview", headers=admin["headers"]).json()
-    assert _keys(overview) == {"total_students", "total_teachers", "total_classrooms", "career_distribution"}
+    assert _keys(overview) == {
+        "total_students",
+        "total_teachers",
+        "total_classrooms",
+        "total_careers",
+        "total_skills",
+        "total_resources",
+        "pending_enrollment_requests",
+        "career_distribution",
+    }
     assert overview["total_students"] is None or overview["total_students"] >= 5
-    assert overview["total_teachers"] >= 1  # the teacher fixture is an account with the teacher role
+    assert (
+        overview["total_teachers"] >= 1
+    )  # the teacher fixture is an account with the teacher role
     assert overview["total_classrooms"] >= 0
+    assert isinstance(overview["total_careers"], int)
+    assert isinstance(overview["total_skills"], int)
+    assert isinstance(overview["total_resources"], int)
+    assert isinstance(overview["pending_enrollment_requests"], int)
     _items_are_subsets(overview["career_distribution"], {"career_name", "student_count"})
 
     careers = client.get("/api/admin/analytics/careers", headers=admin["headers"]).json()
-    _items_are_subsets(careers, {"career_id", "career_name", "target_student_count",
-                                 "average_readiness", "common_missing_skills"})
+    _items_are_subsets(
+        careers,
+        {
+            "career_id",
+            "career_name",
+            "target_student_count",
+            "average_readiness",
+            "common_missing_skills",
+        },
+    )
     for career in careers:
         for skill in career["common_missing_skills"]:
             assert {"skill_name", "student_count"} <= _keys(skill)
@@ -201,8 +275,11 @@ def test_admin_classroom_stats_stay_aggregate(client, admin, teacher, student) -
 
     with SessionLocal() as db:
         owner = db.scalar(select(User).where(User.email == teacher["email"]))
-        profile = db.scalar(select(StudentProfile).join(User, User.id == StudentProfile.user_id)
-                            .where(User.email == student["email"]))
+        profile = db.scalar(
+            select(StudentProfile)
+            .join(User, User.id == StudentProfile.user_id)
+            .where(User.email == student["email"])
+        )
         room = Classroom(name=f"Contract Class {uuid4().hex[:6]}", teacher_user_id=owner.id)
         db.add(room)
         db.flush()
@@ -218,7 +295,8 @@ def test_admin_classroom_stats_stay_aggregate(client, admin, teacher, student) -
     for row in rows:
         assert row["student_count"] >= 5
         assert _keys(row) == {"classroom_id", "name", "student_count"}, (
-            "admin classroom stats must stay aggregate — no student or user fields")
+            "admin classroom stats must stay aggregate — no student or user fields"
+        )
 
 
 def test_teacher_roster_is_empty_without_a_classroom(client, teacher) -> None:
@@ -237,5 +315,3 @@ def test_health_probe_stays_public_and_wrapped(client) -> None:
     response = client.get("/health")
     assert response.status_code == 200
     assert _keys(response.json()) >= {"status"}
-
-

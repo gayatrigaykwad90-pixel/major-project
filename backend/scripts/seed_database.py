@@ -1,5 +1,9 @@
 """Seed all reference data plus idempotent demo accounts for all three roles."""
 
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+
 from app.config import settings
 from app.core.security import hash_password
 from app.database import SessionLocal
@@ -20,7 +24,7 @@ from scripts.seed_prerequisites import seed_prerequisites
 from scripts.seed_skills import seed_skills
 
 
-def _require_demo_seeding_allowed() -> None:
+def _require_demo_seeding_allowed() -> str:
     """Fail closed unless demo accounts were explicitly enabled for development."""
     environment = settings.app_env.strip().lower()
     if environment == "production":
@@ -30,17 +34,29 @@ def _require_demo_seeding_allowed() -> None:
             "Demo seeding is disabled. Set APP_ENV=development and "
             "ALLOW_DEMO_ACCOUNTS=true only for a local development database."
         )
+    password = settings.demo_seed_password
+    if not password or not password.strip():
+        raise RuntimeError(
+            "Demo seeding requires DEMO_SEED_PASSWORD to be configured "
+            "for local development."
+        )
+    return password
 
 
 def seed_demo_student() -> int:
-    _require_demo_seeding_allowed()
+    demo_password = _require_demo_seeding_allowed()
     with SessionLocal() as db:
         user = get_or_create(
             db,
             User,
             email="rahul@example.com",
-            defaults={"full_name": "Rahul Sharma", "password_hash": hash_password("demo-password")},
+            defaults={"full_name": "Rahul Sharma", "password_hash": hash_password(demo_password)},
         )
+        user.password_hash = hash_password(demo_password)
+        # This explicitly gated local demo identity is pre-verified so its
+        # documented journey does not depend on a real email provider.
+        if user.email_verified_at is None:
+            user.email_verified_at = datetime.now(timezone.utc)
         # Aim the demo learner at a real career so readiness, gap-analysis,
         # recommendations, and the learning path all return populated payloads.
         target = db.query(CareerRole).filter_by(name="Data Analyst").one()
@@ -116,7 +132,9 @@ def seed_demo_staff(profile_id: int) -> tuple[int, int, int]:
     Mirrors the operator workflow from the README: set users.role, create the
     classroom with its teacher_user_id, then enroll the student profile.
     """
-    _require_demo_seeding_allowed()
+    demo_password = _require_demo_seeding_allowed()
+    from app.models.enrollment import EnrollmentRequest
+
     with SessionLocal() as db:
         teacher = get_or_create(
             db,
@@ -124,26 +142,46 @@ def seed_demo_staff(profile_id: int) -> tuple[int, int, int]:
             email="teacher@example.com",
             defaults={
                 "full_name": "Priya Menon",
-                "password_hash": hash_password("demo-password"),
+                "password_hash": hash_password(demo_password),
                 "role": "teacher",
             },
         )
+        teacher.password_hash = hash_password(demo_password)
         admin = get_or_create(
             db,
             User,
             email="admin@example.com",
             defaults={
                 "full_name": "Suresh Rao",
-                "password_hash": hash_password("demo-password"),
+                "password_hash": hash_password(demo_password),
                 "role": "placement_admin",
             },
         )
+        admin.password_hash = hash_password(demo_password)
         classroom = get_or_create(
             db, Classroom, name="Demo Classroom", defaults={"teacher_user_id": teacher.id}
         )
         profile = db.get(StudentProfile, profile_id)
         if profile.classroom_id != classroom.id:
             profile.classroom_id = classroom.id
+        db.commit()
+
+        # Create an approved enrollment request linking the student to the classroom.
+        # This is required for dashboard and assessment access checks that verify
+        # an approved enrollment request exists alongside the profile classroom_id.
+        existing = db.scalar(
+            select(EnrollmentRequest).where(
+                EnrollmentRequest.student_id == profile.id,
+                EnrollmentRequest.classroom_id == classroom.id,
+            )
+        )
+        if existing is None:
+            enrollment = EnrollmentRequest(
+                student_id=profile.id,
+                classroom_id=classroom.id,
+                status="approved",
+            )
+            db.add(enrollment)
         db.commit()
         return teacher.id, admin.id, classroom.id
 

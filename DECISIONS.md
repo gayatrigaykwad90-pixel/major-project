@@ -91,7 +91,7 @@ This log records implementation choices for the end-to-end completion pass.
   recommendations, learning path, curriculum gap, what-if, progress idempotency, graph degradation
   without Neo4j, teacher classroom scope, admin aggregates, and cross-role denials.
 - Live run of the documented stack (`uvicorn app.main:app` + `npm run dev`) through the Vite proxy:
-  23/23 checks passed signing in as the demo student `rahul@example.com` / `demo-password`.
+  23/23 checks passed signing in as the demo student account.
 - Every frontend module served and transformed by Vite: 38/38; `npm run build` succeeded.
 - All three notebooks executed cell by cell with no failures; their figures are recorded in
   `docs/reports/evaluation-results.md`.

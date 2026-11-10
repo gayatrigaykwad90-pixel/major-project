@@ -18,12 +18,14 @@ from app.database import SessionLocal
 from app.models.classroom import Classroom
 from app.models.student import StudentProfile
 from app.models.user import User
+from tests.conftest import register
 
 STUDENT_ENDPOINTS_GET = [
     "/api/student/dashboard",
     "/api/profile",
     "/api/readiness",
     "/api/skills",
+    "/api/skills/catalog",
     "/api/recommendations",
     "/api/progress",
     "/api/curriculum-gap",
@@ -83,6 +85,13 @@ def test_admin_cannot_reach_student_or_teacher_endpoints(client, admin) -> None:
         assert client.get(path, headers=admin["headers"]).status_code == 403, path
 
 
+def test_staff_cannot_submit_student_skill_claims(client, teacher, admin) -> None:
+    for account in (teacher, admin):
+        response = client.post("/api/skills/claims", headers=account["headers"],
+                               json={"skill_ids": [1]})
+        assert response.status_code == 403
+
+
 def test_forged_role_claim_in_token_is_ignored(client, student) -> None:
     """Authorization reads users.role from the database, never the JWT claim."""
     with SessionLocal() as db:
@@ -104,16 +113,8 @@ def test_forged_role_claim_in_token_is_ignored(client, student) -> None:
 
 def test_student_cannot_read_another_students_graph(client, student) -> None:
     """Swapping the path id for a classmate's profile id returns no data (IDOR)."""
-    classmate = client.post(
-        "/api/auth/register",
-        json={
-            "email": f"{uuid4().hex}@example.com",
-            "password": "secure-password",
-            "full_name": "Classmate",
-        },
-    )
-    assert classmate.status_code == 201
-    classmate_headers = {"Authorization": f"Bearer {classmate.json()['access_token']}"}
+    classmate = register(client, email=f"{uuid4().hex}@example.com", full_name="Classmate")
+    classmate_headers = classmate["headers"]
     classmate_profile_id = client.get("/api/profile", headers=classmate_headers).json()["id"]
     response = client.get(f"/api/graph/student/{classmate_profile_id}", headers=student["headers"])
     assert response.status_code == 200

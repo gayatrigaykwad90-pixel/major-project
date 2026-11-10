@@ -4,6 +4,10 @@
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
+		# Caddy is the TLS terminator, so it owns HSTS. The FastAPI app keeps
+		# SECURITY_HSTS_ENABLED=false behind this proxy so exactly one copy is
+		# emitted and plain-HTTP backends never send it.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		-Server
 	}
 	reverse_proxy frontend:8080

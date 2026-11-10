@@ -17,6 +17,7 @@ from app.models.document import Document, DocumentProcessingJob
 from app.models.student import StudentProfile
 from app.models.user import User
 from app.services.document_service import save_and_process_upload
+from tests.conftest import register
 
 PDF_BYTES = b"%PDF-1.4\nEduGraph upload-quota test payload\n%%EOF\n"
 
@@ -31,11 +32,7 @@ def _upload(client, headers, content=PDF_BYTES, name="resume.pdf"):
 
 def _new_student(client) -> dict:
     email = f"quota-{uuid.uuid4().hex[:8]}@example.com"
-    created = client.post("/api/auth/register", json={
-        "email": email, "password": "quota-password-1", "full_name": "Quota Tester",
-    })
-    assert created.status_code == 201, created.text
-    return {"email": email, "headers": {"Authorization": f"Bearer {created.json()['access_token']}"}}
+    return register(client, email=email, password="quota-password-1", full_name="Quota Tester")
 
 
 def test_upload_protection_settings_and_docs_are_wired():

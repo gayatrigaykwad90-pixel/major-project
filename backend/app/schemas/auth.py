@@ -18,3 +18,20 @@ class LoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class RegistrationResponse(BaseModel):
+    message: str
+    verification_required: bool = True
+
+
+class EmailVerificationRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=256)
+
+
+class VerificationResendRequest(BaseModel):
+    email: EmailStr
+
+
+class VerificationResponse(BaseModel):
+    message: str

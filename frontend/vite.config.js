@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
@@ -6,6 +6,10 @@ export default defineConfig({
   // served from the domain root, or deployed under a subpath.
   base: "./",
   plugins: [react()],
+  test: {
+    environment: "jsdom",
+    setupFiles: "./src/test/setup.js",
+  },
   server: {
     // Make the dev UI reachable directly from the host and other devices.
     host: "0.0.0.0",

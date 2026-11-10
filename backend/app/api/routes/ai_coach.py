@@ -25,10 +25,9 @@ def coach(
 ):
     client_host = request.client.host if request.client else "unknown"
     rate_key = f"{user.id}:{client_host}"
-    retry_after = ai_coach_rate_limiter.retry_after(rate_key)
+    retry_after = ai_coach_rate_limiter.check_and_record(rate_key)
     if retry_after is not None:
         raise rate_limited(retry_after, "AI Coach is being used too frequently. Try again shortly.")
-    ai_coach_rate_limiter.record_attempt(rate_key)
     try:
         return ask_coach(db, user.id, payload.message)
     except CoachUnavailable as exc:

@@ -36,18 +36,18 @@ docker compose up --build
 # In another terminal, migrate and seed the initial catalogue
 docker compose exec backend alembic upgrade head
 # Optional local-only demo users: set APP_ENV=development and
-# ALLOW_DEMO_ACCOUNTS=true in the project-root .env before running this command.
+# ALLOW_DEMO_ACCOUNTS=true plus a private DEMO_SEED_PASSWORD in the project-root .env.
 docker compose exec backend python -m scripts.seed_database
 ```
 
 Or run `./scripts/setup.sh` to start the services, migrate, and seed in one command. Open the React app at <http://localhost:5173>, the API at <http://localhost:8000>, and interactive API documentation at <http://localhost:8000/docs>. The frontend proxies API requests through the backend container.
 
 The combined seed command creates fixed student, teacher, and placement-admin demo accounts only
-when `APP_ENV=development` and `ALLOW_DEMO_ACCOUNTS=true` are both set. Their shared test
-credential has been compromised. Use this opt-in only with an isolated local database, never with
-a public or production deployment. Remove or reset any demo accounts created by earlier seed runs
-before exposing an existing database publicly. Production mode refuses the combined seed command
-even if the opt-in is enabled.
+when `APP_ENV=development`, `ALLOW_DEMO_ACCOUNTS=true`, and a non-empty `DEMO_SEED_PASSWORD` are
+configured. It fails before seeding any data when the password is missing. Choose a unique password
+for an isolated local database; never reuse it in a public or production deployment. Remove or reset
+demo accounts created by earlier seed runs before exposing an existing database publicly.
+Production mode refuses the combined seed command even if the demo opt-in and password are set.
 
 ### Docker notes and caveats
 
@@ -76,7 +76,7 @@ npm ci
 npm run dev
 ```
 
-For a local Python backend, install `backend/requirements.txt`, set `DATABASE_URL`, `JWT_SECRET`, and `UPLOAD_DIR`, then run from `backend/`. To create demo users, also set `APP_ENV=development` and `ALLOW_DEMO_ACCOUNTS=true` in `backend/.env`; the default is disabled:
+For a local Python backend, install `backend/requirements.txt`, set `DATABASE_URL`, `JWT_SECRET`, and `UPLOAD_DIR`, then run from `backend/`. To create demo users, also set `APP_ENV=development`, `ALLOW_DEMO_ACCOUNTS=true`, and a private `DEMO_SEED_PASSWORD` in `backend/.env`; demo seeding is disabled by default:
 
 ```bash
 alembic upgrade head
@@ -117,6 +117,7 @@ rotation. See `.env.example` for all environment variables.
 | `JWT_SECRET` | `change-me-in-production` | JWT signing key — must be ≥32 chars and non-placeholder in production |
 | `APP_ENV` | `development` | `production` enables strict startup validation of `JWT_SECRET` |
 | `ALLOW_DEMO_ACCOUNTS` | `false` | Enables the fixed demo accounts only when `APP_ENV=development`; production always refuses them |
+| `DEMO_SEED_PASSWORD` | unset | Required with `ALLOW_DEMO_ACCOUNTS=true`; password for local demo accounts only, never production |
 | `DATABASE_URL` | `sqlite:///./edugraph.db` (fallback) / Neon `postgresql+psycopg://…` | SQLAlchemy database URL; configure this for Neon |
 | `ACCESS_TOKEN_MINUTES` | `60` | Access-token lifetime |
 | `NEO4J_URI` / `NEO4J_USER` / `NEO4J_PASSWORD` | `bolt://localhost:7687` / `neo4j` / `change-me` | Optional graph projection |
@@ -147,7 +148,7 @@ The provider receives a minimized summary of the caller's career, skills, gaps, 
 # Backend (run from backend/, inside a virtualenv)
 pip install -r requirements.txt -r requirements-dev.txt
 alembic upgrade head                  # migrations
-python -m scripts.seed_database       # catalogue + demo accounts; requires explicit local opt-in
+python -m scripts.seed_database       # catalogue + demo accounts; requires local opt-in and DEMO_SEED_PASSWORD
 uvicorn app.main:app --reload         # API on :8000, docs at /docs
 ruff check .                          # lint
 python -m pytest                      # unit + integration (+ browser; see below)

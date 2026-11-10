@@ -167,7 +167,7 @@ Navigation outside the allowlist is clamped to that role's home section. **This 
 
 ### 4.1 Authentication and onboarding
 
-Registration (`POST /api/auth/register`) creates a `users` row with `role='student'` **and** a linked `student_profiles` row. There is no self-service path to any other role — the role is fixed at registration. After sign-in the frontend calls `GET /api/auth/me` to display the real name in the top navigation.
+Registration (`POST /api/auth/register`) creates a `users` row with `role='student'`, a linked `student_profiles` row, a hashed single-use email-verification token, and an outbox event in one database transaction. It does not issue a session. After the user consumes the emailed link at `POST /api/auth/verify-email`, they can sign in and the frontend calls `GET /api/auth/me` to display the server-derived identity. There is no self-service path to any other role — the role is fixed at registration.
 
 ### 4.2 Résumé upload and review pipeline
 
@@ -663,8 +663,10 @@ The API is mounted at `settings.api_prefix` (default `/api`) from 16 routers agg
 
 | Method | Endpoint | Purpose | Role |
 |---|---|---|---|
-| POST | `/api/auth/register` | Create a student account and profile | Public |
-| POST | `/api/auth/login` | Authenticate; returns a JWT | Public |
+| POST | `/api/auth/register` | Create a student account and queue email verification; no session | Public |
+| POST | `/api/auth/verify-email` | Consume a single-use email verification link | Public |
+| POST | `/api/auth/resend-verification` | Request a verification link with uniform response and throttling | Public |
+| POST | `/api/auth/login` | Authenticate verified students; returns a JWT | Public |
 | GET | `/api/auth/me` | Current user identity + persisted role | Any authenticated |
 
 ### 18.2 Profile and student records
@@ -748,7 +750,7 @@ HTTP exceptions render as `{"detail": ..., "error_code": ...}`; validation failu
 
 ### 19.1 Registration and login
 
-`POST /api/auth/register` validates with Pydantic (`EmailStr`, password 8–72 bytes, non-empty name), rejects duplicates with `409`, and creates a `users` row with `role='student'` plus a linked `student_profiles` row. `POST /api/auth/login` verifies the bcrypt hash and returns a signed JWT. Passwords are hashed with **bcrypt at cost 12**, with an explicit 72-byte UTF-8 guard. Login failures return a uniform `INVALID_CREDENTIALS` error.
+`POST /api/auth/register` validates with Pydantic (`EmailStr`, password 8–72 bytes, non-empty name), rejects duplicates with `409`, and creates a `users` row with `role='student'`, a linked `student_profiles` row, a SHA-256 token digest, and an email-verification outbox event atomically. The token is never returned by the API or stored in plaintext; the worker derives the email link in memory from a random event nonce and the configured JWT secret. `POST /api/auth/verify-email` atomically consumes a non-expired token and sets `users.email_verified_at`. Resend replaces any prior unconsumed token and returns the same public response for unknown, verified, and unverified addresses. `POST /api/auth/login` verifies the bcrypt hash and returns a signed JWT only for verified students (teachers/admins are unaffected). Passwords are hashed with **bcrypt at cost 12**, with an explicit 72-byte UTF-8 guard. Incorrect credentials return `INVALID_CREDENTIALS`; valid credentials for an unverified student return `EMAIL_NOT_VERIFIED` without issuing a token.
 
 ### 19.2 Token
 
@@ -763,7 +765,7 @@ HTTP exceptions render as `{"detail": ..., "error_code": ...}`; validation failu
 
 ### 19.3 Per-request authentication
 
-`get_current_user` decodes the token, loads the `User` row, and rejects with `401` if the user is missing **or inactive** — so deactivating an account invalidates its tokens immediately, even though the token itself remains cryptographically valid.
+`get_current_user` decodes the token, loads the `User` row, and rejects with `401` if the user is missing **or inactive** — so deactivating an account invalidates its tokens immediately, even though the token itself remains cryptographically valid. It also rejects every student request with `403 EMAIL_NOT_VERIFIED` until the persisted verification timestamp exists, including requests bearing JWTs issued before verification enforcement. Persisted roles keep teacher and admin accounts outside the student-only gate.
 
 ### 19.4 Logout and 401 behaviour
 

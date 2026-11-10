@@ -8,20 +8,14 @@ from app.database import SessionLocal
 from app.models.classroom import Classroom
 from app.models.student import StudentProfile
 from app.models.user import User
+from tests.conftest import register
 
 
 def test_student_dashboard_uses_only_authenticated_profile(
     client, targeted_student, reference_data
 ):
-    other = client.post(
-        "/api/auth/register",
-        json={
-            "email": f"{uuid4().hex}@example.com",
-            "password": "secure-password",
-            "full_name": "Private Peer",
-        },
-    ).json()
-    other_headers = {"Authorization": f"Bearer {other['access_token']}"}
+    other = register(client, email=f"{uuid4().hex}@example.com", full_name="Private Peer")
+    other_headers = other["headers"]
     response = client.get(
         "/api/student/dashboard?student_id=999999", headers=targeted_student["headers"]
     )

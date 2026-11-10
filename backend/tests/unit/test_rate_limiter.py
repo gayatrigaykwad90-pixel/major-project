@@ -1,4 +1,7 @@
-"""Unit tests for the stdlib login throttle (fake clock, no HTTP)."""
+"""Unit tests for the bounded stdlib throttles (fake clock, no HTTP)."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 from app.core.rate_limit import LoginRateLimiter
 
 
@@ -69,3 +72,54 @@ def test_clear_wipes_every_key():
     limiter.clear()
     assert limiter.retry_after("ip-a") is None
     assert limiter.retry_after("ip-b") is None
+
+
+def test_atomic_check_and_record_admits_only_the_configured_count():
+    limiter, _ = make_limiter(attempts=3)
+    assert [limiter.check_and_record("ip") for _ in range(3)] == [None, None, None]
+    assert limiter.check_and_record("ip") is not None
+    assert len(limiter._failures["ip"]) == 3
+
+
+def test_concurrent_boundary_requests_cannot_all_pass():
+    limiter, _ = make_limiter(attempts=7)
+    barrier = Barrier(32)
+
+    def attempt(_):
+        barrier.wait(timeout=5)
+        return limiter.check_and_record("shared-ip") is None
+
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        results = list(pool.map(attempt, range(32)))
+    assert sum(results) == 7
+    assert len(limiter._failures["shared-ip"]) == 7
+
+
+def test_account_keys_have_independent_windows():
+    limiter, _ = make_limiter(attempts=2)
+    assert limiter.check_and_record("email-hash-a") is None
+    assert limiter.check_and_record("email-hash-a") is None
+    assert limiter.check_and_record("email-hash-a") is not None
+    assert limiter.check_and_record("email-hash-b") is None
+
+
+def test_expired_keys_are_cleaned_and_store_has_a_hard_bound():
+    clock = FakeClock()
+    limiter = LoginRateLimiter(attempts=1, window_seconds=10, clock=clock, max_keys=12)
+    for index in range(12):
+        assert limiter.check_and_record(f"key-{index}") is None
+    assert len(limiter._failures) == 12
+    assert limiter.check_and_record("overflow") is not None
+    assert len(limiter._failures) == 12
+
+    clock.advance(11)
+    assert limiter.check_and_record("after-expiry") is None
+    assert list(limiter._failures) == ["after-expiry"]
+
+
+def test_many_distinct_identifiers_never_exceed_capacity():
+    clock = FakeClock()
+    limiter = LoginRateLimiter(attempts=3, window_seconds=60, clock=clock, max_keys=24)
+    for index in range(500):
+        limiter.check_and_record(f"identifier-{index}")
+    assert len(limiter._failures) == 24

@@ -13,6 +13,11 @@ class ProfileResponse(ProfileUpdate):
     id: int
     user_id: int
     profile_completion_pct: int
+    has_education: bool
+    has_project: bool
+    has_skills: bool
+    has_target_career: bool
+    onboarding_complete: bool
     model_config = {"from_attributes": True}
 
 class DateRange(BaseModel):

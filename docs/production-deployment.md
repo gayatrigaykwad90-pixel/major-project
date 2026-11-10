@@ -6,6 +6,58 @@ serves automatic TLS certificates, and forwards requests to the static frontend.
 The frontend serves the SPA and proxies `/api` to FastAPI. PostgreSQL and FastAPI
 are not published directly to the internet.
 
+## Cross-origin access (CORS) and security headers
+
+The production topology is same-origin: the browser loads the SPA from
+`https://<your-domain>` and the bundled nginx proxies `/api/*` to FastAPI, so
+no cross-origin requests occur and **no CORS allowlist is needed** — leave
+`CORS_ALLOWED_ORIGINS` unset (deny-by-default).
+
+Behind the proxy each API response — success and error alike — carries the
+baseline headers from inside the app (`X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`).
+Caddy sets the same three baseline headers plus HSTS at the TLS-terminating
+edge. Because Caddy uses `set` semantics and the app keeps
+`SECURITY_HSTS_ENABLED=false` behind the proxy, each header arrives exactly
+once with no conflicts or duplicates. Direct exposures without a proxy still
+carry the app's baseline headers.
+
+CORS is browser metadata, **not** authentication: allowing an origin only tells
+browsers which sites may read responses. It does not replace the server-side
+bearer-token and role-based authorization that every request still passes
+through. The API uses bearer tokens in the `Authorization` header (not
+cookies), so `CORS_ALLOW_CREDENTIALS` stays `false` unless cookie-based
+cross-origin flows are deliberately introduced.
+
+Set `CORS_ALLOWED_ORIGINS` **only** for a split-domain deployment (API on one
+domain, SPA on another), as an exact comma-separated allowlist using
+`scheme://host[:port]` with no path, wildcard, or trailing slash (e.g.
+`CORS_ALLOWED_ORIGINS=https://app.example.com,https://admin.example.com`).
+The app validates the value at startup and refuses to start on wildcards
+(`*`), missing schemes, paths, or trailing slashes rather than silently
+denying (or, worse, silently allowing) access. Allowed origins are restricted
+to the methods and headers the SPA actually needs (`GET/POST/PUT/PATCH/DELETE`
+plus `Authorization`/`Content-Type`); failed preflights are answered
+`400 Disallowed CORS …`, which browsers enforce as a block.
+
+Enable `SECURITY_HSTS_ENABLED=true` in the app **only** if FastAPI itself
+terminates HTTPS. Behind Caddy (or any TLS-terminating proxy) keep it `false`
+and let the edge own HSTS — a plain-HTTP backend must never emit it.
+
+No Content-Security-Policy is set by the API or edge here, deliberately: the
+API serves JSON, not documents a browser renders, and the SPA is a static Vite
+bundle (same-origin assets and API calls plus a Google Fonts stylesheet — no
+inline scripts, no `eval`, one inline SVG data-URI) that works with no CSP
+permissions beyond its own origin. If a CSP is later wanted, set it where HTML
+is served (nginx/Caddy) and validate it against the built bundle in staging;
+do not paste a restrictive default that blocks the Fonts stylesheet or Vite's
+module scripts. Swagger UI (`/docs`) loads CDN assets and is incompatible with
+a strict CSP — disable or restrict `/docs` in production rather than weakening
+a site-wide policy for it.
+
+Pass-throughs already exist in `docker-compose.production.yml`; only
+`.env.production` values are operator-controlled.
+
 ## Before launch
 
 - Point the domain's DNS A/AAAA records at the VPS and allow inbound TCP ports 80

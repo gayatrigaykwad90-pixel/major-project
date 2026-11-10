@@ -6,6 +6,7 @@ from app.database import get_db
 from app.dependencies import require_role
 from app.models.career import CareerRole, CareerSkill
 from app.models.classroom import Classroom
+from app.models.learning_resource import LearningResource
 from app.models.skill import Skill
 from app.models.student import StudentProfile
 from app.models.student_skill import StudentSkill
@@ -13,6 +14,7 @@ from app.models.user import User
 from app.schemas.admin import AdminAnalyticsOverviewResponse, AdminDashboardResponse
 from app.services.admin_privacy import all_cohorts_reportable, reportable_student_count
 from app.services.dashboard_service import admin_dashboard
+from app.services.enrollment_service import count_pending_requests
 
 router = APIRouter(prefix="/admin/analytics", tags=["admin-analytics"])
 
@@ -116,6 +118,10 @@ def analytics_overview(
     total_students = reportable_student_count(student_count)
     total_teachers = db.scalar(select(func.count(User.id)).where(User.role == "teacher")) or 0
     total_classrooms = db.scalar(select(func.count(Classroom.id))) or 0
+    total_careers = db.scalar(select(func.count(CareerRole.id))) or 0
+    total_skills = db.scalar(select(func.count(Skill.id))) or 0
+    total_resources = db.scalar(select(func.count(LearningResource.id))) or 0
+    pending_requests = count_pending_requests(db)
     distribution_query = (
         select(
             CareerRole.name.label("career_name"),
@@ -137,6 +143,10 @@ def analytics_overview(
         "total_students": total_students,
         "total_teachers": total_teachers,
         "total_classrooms": total_classrooms,
+        "total_careers": total_careers,
+        "total_skills": total_skills,
+        "total_resources": total_resources,
+        "pending_enrollment_requests": pending_requests,
         "career_distribution": career_distribution,
     }
 

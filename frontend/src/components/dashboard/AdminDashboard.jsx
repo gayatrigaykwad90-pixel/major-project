@@ -1,12 +1,161 @@
+/*
+ * EduGraph Admin Dashboard — organization-wide aggregates only.
+ *
+ * Every figure comes from the backend /api/admin/analytics/dashboard endpoint.
+ * No individual student records are ever rendered here. Small cohorts are
+ * suppressed by the API (minimum cohort size 5) and the frontend treats
+ * suppressed values as "unavailable", never as zero.
+ */
+import { useState } from "react";
+
 export default function AdminDashboard({ data, greeting }) {
-  const assessment = data?.assessment_summary || {};
-  return <>
-    <div className="dashboard-greeting-header"><div className="greeting-text-wrap"><h1>{greeting}</h1><p>Organization level aggregates across the program.</p></div></div>
-    <div className="stat-grid"><Stat label="Students" value={data?.total_students == null ? "Suppressed for privacy" : data.total_students}/><Stat label="Teachers" value={data?.total_teachers ?? "—"}/><Stat label="Classrooms" value={data?.total_classrooms ?? "—"}/><Stat label="Career groups" value={data?.career_distribution?.length ?? "—"}/><Stat label="Assessments" value={assessment.assessment_count ?? "—"}/><Stat label="Students with graded results" value={assessment.graded_student_count ?? "Suppressed"}/><Stat label="Average assessment score" value={assessment.average_percentage == null ? "Suppressed" : `${assessment.average_percentage}%`}/><Stat label="Students with learning activity" value={data?.learning_activity?.students_with_activity ?? "Suppressed"}/></div>
-    <div className="dashboard-columns"><Panel title="Aggregate skill gaps" rows={data?.aggregate_skill_gaps} value={row => `${row.student_count} students below target`}/><Panel title="Skill signals" rows={data?.skill_signals} value={row => `${row.student_count} students · ${row.average_proficiency}% average proficiency`}/></div>
-    <section className="panel"><h2>Career readiness aggregates</h2>{data?.career_readiness?.length ? <div className="career-grid">{data.career_readiness.map(row => <article className="career-card" key={row.career_id}><h3>{row.career_name}</h3><p>{row.target_student_count} students · {row.average_readiness}% average readiness</p><small>Common gaps: {row.common_missing_skills.map(skill => `${skill.skill_name} (${skill.student_count})`).join(", ") || "No reportable gap groups"}</small></article>)}</div> : <p className="muted">No career cohorts meet the minimum privacy threshold.</p>}</section>
-    <div className="dashboard-columns"><section className="panel"><h2>Learning progress</h2><p className="muted">Status-level activity breakdowns are withheld to protect learner privacy.</p></section><section className="panel"><h2>Program trends</h2><p className="muted">{data?.trend_note || "No historical snapshots available."}</p><p>{data?.resource_catalog_count ?? 0} resources in catalog</p></section></div>
-  </>;
+  const d = data || {};
+  const assessment = d.assessment_summary || {};
+  const learning = d.learning_activity || {};
+
+  const [section, setSection] = useState("overview");
+
+  const stat = (label, value, hint) => (
+    <article className="stat-card" key={label}>
+      <span className="stat-label">{label}</span>
+      <strong className="stat-value">{value}</strong>
+      {hint && <p className="stat-hint">{hint}</p>}
+    </article>
+  );
+
+  const sectionNav = (
+    <nav className="section-nav" aria-label="Dashboard sections">
+      {[
+        { id: "overview", label: "Organization Overview" },
+        { id: "careers", label: "Career Readiness" },
+        { id: "assessments", label: "Assessment Analytics" },
+        { id: "classrooms", label: "Classrooms & Enrollment" },
+        { id: "administration", label: "Administration" },
+      ].map((item) => (
+        <button
+          key={item.id}
+          className={`section-button ${section === item.id ? "is-active" : ""}`}
+          onClick={() => setSection(item.id)}
+          aria-pressed={section === item.id}
+        >
+          {item.label}
+        </button>
+      ))}
+    </nav>
+  );
+
+  return (
+    <>
+      <div className="dashboard-greeting-header">
+        <div className="greeting-text-wrap">
+          <h1>{greeting}</h1>
+          <p>Organization-level aggregates across the program.</p>
+        </div>
+      </div>
+
+      {sectionNav}
+
+      {section === "overview" && (
+        <section className="panel overview-section">
+          <h2>Organization Overview</h2>
+          <p className="section-intro">Institution-wide headcounts and catalog totals.</p>
+          <div className="stat-grid">
+            {stat("Total students", d.total_students == null ? "Suppressed for privacy" : d.total_students, "Registered student accounts; hidden when fewer than five.")}
+            {stat("Total teachers", d.total_teachers ?? "—")}
+            {stat("Total classrooms", d.total_classrooms ?? "—")}
+            {stat("Career pathways", d.total_careers ?? "—", "Distinct career roles in the catalog.")}
+            {stat("Total assessments", d.assessment_count ?? "—")}
+            {stat("Published assessments", assessment.published_assessment_count ?? "—", "Assessments released to students.")}
+            {stat("Available resources", d.total_resources ?? "—", "Learning resources in the catalog.")}
+            {stat("Students with graded results", d.assessment_summary?.graded_student_count == null ? "Suppressed for privacy" : d.assessment_summary.graded_student_count, "Unique students with at least one graded attempt.")}
+            {stat("Students with learning activity", learning.students_with_activity == null ? "Suppressed for privacy" : learning.students_with_activity, "Students with recorded learning-progress activity.")}
+            {stat("Pending enrollment requests", d.pending_enrollment_requests ?? "—", "Requests awaiting a teacher decision.")}
+          </div>
+        </section>
+      )}
+
+      {section === "careers" && (
+        <section className="panel careers-section">
+          <h2>Career Readiness and Skill Gaps</h2>
+          <p className="section-intro">Aggregate, career-level figures — never individual student records. Cohorts below five students are suppressed.</p>
+          {d.career_readiness?.length ? (
+            <div className="career-grid">
+              {d.career_readiness.map((row) => (
+                <article className="career-card" key={row.career_id}>
+                  <h3>{row.career_name}</h3>
+                  <p>{row.target_student_count} target students · {row.average_readiness}% average readiness</p>
+                  {row.common_missing_skills?.length ? (
+                    <>
+                      <strong>Common gaps:</strong>{" "}
+                      {row.common_missing_skills.slice(0, 5).map((skill) => `${skill.skill_name} (${skill.student_count})`).join(", ")}
+                    </>
+                  ) : (
+                    <p className="muted">No reportable gap groups.</p>
+                  )}
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">No career cohorts meet the minimum privacy threshold.</p>
+          )}
+        </section>
+      )}
+
+      {section === "assessments" && (
+        <section className="panel assessments-section">
+          <h2>Assessment Analytics</h2>
+          <p className="section-intro">Aggregate assessment performance. Unique students are counted once regardless of attempt count; the eight-attempt limit per student per assessment is enforced by the backend.</p>
+          <div className="stat-grid">
+            {stat("Total assessments", d.assessment_count ?? "—")}
+            {stat("Published assessments", assessment.published_assessment_count ?? "—")}
+            {stat("Students with graded results", d.assessment_summary?.graded_student_count == null ? "Suppressed for privacy" : d.assessment_summary.graded_student_count, "Unique students — multiple attempts do not inflate this count.")}
+            {stat("Average assessment score", d.assessment_summary?.average_percentage == null ? "Suppressed for privacy" : `${d.assessment_summary.average_percentage}%`, "Average of per-student best scores.")}
+          </div>
+          {d.aggregate_skill_gaps?.length ? (
+            <>
+              <h3>Most commonly reported skill gaps</h3>
+              <div className="list">
+                {d.aggregate_skill_gaps.map((row) => (
+                  <div className="list-row" key={row.skill_name}>
+                    <b>{row.skill_name}</b>
+                    <span>{row.student_count} students below target</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="muted">No reportable skill-gap groups; small cohorts are suppressed.</p>
+          )}
+        </section>
+      )}
+
+      {section === "classrooms" && (
+        <section className="panel classrooms-section">
+          <h2>Classrooms and Learning Insights</h2>
+          <p className="section-intro">Aggregate classroom and enrollment information. Student access to classroom resources requires an approved enrollment request.</p>
+          <div className="stat-grid">
+            {stat("Total classrooms", d.total_classrooms ?? "—")}
+            {stat("Pending enrollment requests", d.pending_enrollment_requests ?? "—")}
+            {stat("Students with learning activity", learning.students_with_activity == null ? "Suppressed" : learning.students_with_activity)}
+          </div>
+          <p className="muted">Detailed classroom-by-classroom breakdowns are available through the Classrooms API when every cohort meets the five-student privacy threshold.</p>
+        </section>
+      )}
+
+      {section === "administration" && (
+        <section className="panel administration-section">
+          <h2>Administration</h2>
+          <p className="section-intro">Organization-wide catalog and account oversight.</p>
+          <div className="stat-grid">
+            {stat("Total teachers", d.total_teachers ?? "—")}
+            {stat("Career pathways", d.total_careers ?? "—")}
+            {stat("Skills in catalog", d.total_skills ?? "—")}
+            {stat("Learning resources", d.total_resources ?? "—")}
+            {stat("Pending enrollment requests", d.pending_enrollment_requests ?? "—")}
+          </div>
+          <p className="muted">Account provisioning and classroom management are performed through the teacher and admin APIs. Student self-registration is enabled; teacher and administrator accounts are provisioned by an administrator.</p>
+        </section>
+      )}
+    </>
+  );
 }
-function Stat({ label, value }) { return <article className="stat-card"><span>{label}</span><strong>{value}</strong></article>; }
-function Panel({ title, rows = [], name = row => row.skill_name, value }) { return <section className="panel"><h2>{title}</h2>{rows.length ? <div className="list">{rows.map((row, i) => <div className="list-row" key={name(row) || i}><b>{name(row)}</b><span>{value(row)}</span></div>)}</div> : <p className="muted">No reportable groups; small cohorts are suppressed.</p>}</section>; }

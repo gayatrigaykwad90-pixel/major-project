@@ -23,10 +23,9 @@ def get_documents(db: Session = Depends(get_db), user: User = Depends(require_ro
 @router.post("/upload", response_model=DocumentResponse, status_code=201)
 async def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(require_role("student"))):
     rate_key = f"upload:{user.id}"
-    retry_after = upload_rate_limiter.retry_after(rate_key)
+    retry_after = upload_rate_limiter.check_and_record(rate_key)
     if retry_after is not None:
         raise rate_limited(retry_after, "Too many uploads. Please wait before trying again.")
-    upload_rate_limiter.record_attempt(rate_key)
     document, job = save_and_process_upload(db, user.id, file.filename, file.content_type, await file.read(settings.max_upload_bytes + 1))
     return {"id": document.id, "filename": document.filename, "content_type": document.content_type,
             "created_at": document.created_at, "job": job}

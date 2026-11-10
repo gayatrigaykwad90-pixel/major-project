@@ -14,8 +14,8 @@ def not_found(resource: str) -> APIError:
     return APIError(status.HTTP_404_NOT_FOUND, f"{resource} not found", "NOT_FOUND")
 
 
-def forbidden(detail: str = "Insufficient permissions") -> APIError:
-    return APIError(status.HTTP_403_FORBIDDEN, detail, "FORBIDDEN")
+def forbidden(detail: str = "Insufficient permissions", error_code: str = "FORBIDDEN") -> APIError:
+    return APIError(status.HTTP_403_FORBIDDEN, detail, error_code)
 
 
 def rate_limited(retry_after: int, detail: str = "Too many failed login attempts. Try again later.") -> APIError:

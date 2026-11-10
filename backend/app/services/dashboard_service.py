@@ -15,6 +15,7 @@ from app.models.student import StudentProfile
 from app.models.student_skill import SkillEvidence, StudentSkill
 from app.services import assessment_service
 from app.services.admin_privacy import all_cohorts_reportable, has_reportable_students
+from app.services.enrollment_service import count_pending_requests
 from app.services.gap_analysis_service import gap_analysis
 from app.services.learning_path_service import learning_path
 from app.services.readiness_service import readiness
@@ -249,6 +250,9 @@ def admin_dashboard(db: Session) -> dict:
         .subquery()
     )
     assessment_count = db.scalar(select(func.count(Assessment.id))) or 0
+    published_assessment_count = db.scalar(
+        select(func.count(Assessment.id)).where(Assessment.status == "published")
+    ) or 0
     graded_student_count, average_percentage = db.execute(
         select(
             func.count(per_student_assessment_scores.c.student_id),
@@ -273,8 +277,16 @@ def admin_dashboard(db: Session) -> dict:
         if all_cohorts_reportable(row[1] for row in skill_signal_rows)
         else []
     )
+    total_careers = db.scalar(select(func.count(CareerRole.id))) or 0
+    total_skills = db.scalar(select(func.count(Skill.id))) or 0
+    total_resources = db.scalar(select(func.count(LearningResource.id))) or 0
+    pending_requests = count_pending_requests(db)
     return {
         **overview,
+        "total_careers": total_careers,
+        "total_skills": total_skills,
+        "total_resources": total_resources,
+        "pending_enrollment_requests": pending_requests,
         "career_readiness": careers,
         "aggregate_skill_gaps": [
             {"skill_name": name, "student_count": count}
@@ -290,6 +302,7 @@ def admin_dashboard(db: Session) -> dict:
         ],
         "assessment_summary": {
             "assessment_count": int(assessment_count),
+            "published_assessment_count": int(published_assessment_count),
             "graded_student_count": int(graded_student_count)
             if has_reportable_students(int(graded_student_count or 0))
             else None,
@@ -303,7 +316,6 @@ def admin_dashboard(db: Session) -> dict:
             if has_reportable_students(int(active_students))
             else None,
         },
-        "resource_catalog_count": db.scalar(select(func.count(LearningResource.id))) or 0,
         "trends": None,
         "trend_note": "Historical dashboard snapshots are not stored, so time-series trends are unavailable.",
     }

@@ -8,6 +8,7 @@ from app.api.routes import (
     careers,
     curriculum,
     documents,
+    enrollment,
     gap_analysis,
     graph,
     learning_path,
@@ -40,6 +41,9 @@ for route in (
     curriculum.router,
     assessments.router,
     teacher.router,
+    enrollment.student_router,
+    enrollment.teacher_router,
+    enrollment.admin_router,
     admin.router,
 ):
     api_router.include_router(route)

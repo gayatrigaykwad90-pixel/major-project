@@ -111,3 +111,27 @@ class AssessmentAnswer(Base):
     answer: Mapped[str | None] = mapped_column(String(64))
     is_correct: Mapped[bool | None] = mapped_column(Boolean)
     marks_awarded: Mapped[float | None] = mapped_column(Float)
+
+
+class AssessmentAttemptCount(Base):
+    """Tracks the number of *submitted* attempts per student per assessment.
+
+    Only attempts that have been finalized (status == \"graded\") are counted.
+    The limit of 8 is enforced in the service layer using a row lock on this
+    table.
+    """
+
+    __tablename__ = "assessment_attempt_counts"
+    __table_args__ = (UniqueConstraint("assessment_id", "student_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id"), index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("student_profiles.id"), index=True)
+    submitted_attempt_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )

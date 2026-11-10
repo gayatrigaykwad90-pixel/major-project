@@ -46,9 +46,9 @@ def downgrade() -> None:
     if "teacher_notes" in tables:
         op.drop_table("teacher_notes")
     if "student_profiles" in tables and "classroom_id" in {c["name"] for c in inspect(bind).get_columns("student_profiles")}:
-        op.drop_index("ix_student_profiles_classroom_id", table_name="student_profiles")
-        op.drop_constraint("fk_student_profiles_classroom_id", "student_profiles", type_="foreignkey")
-        op.drop_column("student_profiles", "classroom_id")
+        with op.batch_alter_table("student_profiles") as batch:
+            batch.drop_index("ix_student_profiles_classroom_id")
+            batch.drop_column("classroom_id")
     if "classrooms" in tables:
         op.drop_table("classrooms")
     if "users" in tables and "role" in {c["name"] for c in inspect(bind).get_columns("users")}:

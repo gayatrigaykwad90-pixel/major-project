@@ -38,6 +38,7 @@ class AggregateSkillGap(AdminResponseModel):
 
 class AssessmentSummary(AdminResponseModel):
     assessment_count: int
+    published_assessment_count: int
     graded_student_count: int | None
     average_percentage: float | None
 
@@ -50,6 +51,10 @@ class AdminAnalyticsOverviewResponse(AdminResponseModel):
     total_students: int | None
     total_teachers: int
     total_classrooms: int
+    total_careers: int
+    total_skills: int
+    total_resources: int
+    pending_enrollment_requests: int
     career_distribution: list[CareerDistributionItem]
 
 
@@ -59,6 +64,5 @@ class AdminDashboardResponse(AdminAnalyticsOverviewResponse):
     skill_signals: list[SkillSignal]
     assessment_summary: AssessmentSummary
     learning_activity: LearningActivity
-    resource_catalog_count: int
     trends: None
     trend_note: str

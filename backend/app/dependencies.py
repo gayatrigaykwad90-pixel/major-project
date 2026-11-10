@@ -4,6 +4,7 @@ from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.core.exceptions import forbidden, unauthorized
 from app.core.security import decode_access_token
 from app.database import get_db
@@ -20,6 +21,12 @@ def get_current_user(
     user = db.get(User, int(user_id)) if user_id else None
     if not user or not user.is_active:
         raise unauthorized()
+    if (
+        user.role == "student"
+        and settings.email_verification_required_for_student_login
+        and user.email_verified_at is None
+    ):
+        raise forbidden("Verify your email before using student features", "EMAIL_NOT_VERIFIED")
     return user
 
 

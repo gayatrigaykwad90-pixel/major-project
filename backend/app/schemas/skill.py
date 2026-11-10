@@ -44,3 +44,7 @@ class StudentSkillDetail(StudentSkillResponse):
 class SkillExtractionCommitRequest(BaseModel):
     document_id: int
     candidates: list[SkillExtractionCandidate] = Field(max_length=100)
+
+
+class SkillClaimsRequest(BaseModel):
+    skill_ids: list[int] = Field(min_length=1, max_length=100)

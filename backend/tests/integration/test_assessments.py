@@ -5,7 +5,9 @@ student visibility scoping, submission + server-side grading, pass/fail,
 duplicate-submission protection, assessment→evidence→skill integration,
 results authorization, IDOR, answer-key protection, admin privacy.
 """
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from threading import Barrier
 
 from sqlalchemy import select
 
@@ -13,7 +15,7 @@ from app.database import SessionLocal
 from app.models import Skill
 from app.models.assessment import AssessmentAttempt
 from app.models.student_skill import SkillEvidence
-from tests.conftest import login, promote
+from tests.conftest import login, promote, register
 
 
 def _skill_id():
@@ -44,13 +46,56 @@ def _classroom_id(client, teacher_headers):
 
 def _enroll(client, headers, classroom_id):
     from app.database import SessionLocal
-    from app.models import StudentProfile
+    from app.models import EnrollmentRequest, StudentProfile
 
     with SessionLocal() as db:
         me = client.get("/api/auth/me", headers=headers).json()
-        db.scalar(select(StudentProfile).where(
-            StudentProfile.user_id == me["id"])).classroom_id = classroom_id
+        profile = db.scalar(select(StudentProfile).where(StudentProfile.user_id == me["id"]))
+        profile.classroom_id = classroom_id
+        req = db.scalar(select(EnrollmentRequest).where(
+            EnrollmentRequest.student_id == profile.id,
+            EnrollmentRequest.classroom_id == classroom_id))
+        if req is None:
+            db.add(EnrollmentRequest(student_id=profile.id, classroom_id=classroom_id,
+                                     status="approved"))
+        else:
+            req.status = "approved"
         db.commit()
+
+
+def _set_enrollment_state(client, headers, room_id, state, assignment=True):
+    from app.database import SessionLocal
+    from app.models import EnrollmentRequest, StudentProfile
+    me = client.get("/api/auth/me", headers=headers).json()
+    with SessionLocal() as db:
+        profile = db.scalar(select(StudentProfile).where(StudentProfile.user_id == me["id"]))
+        profile.classroom_id = room_id if assignment else None
+        req = db.scalar(select(EnrollmentRequest).where(
+            EnrollmentRequest.student_id == profile.id,
+            EnrollmentRequest.classroom_id == room_id))
+        if state is None:
+            if req:
+                db.delete(req)
+        elif req:
+            req.status = state
+        else:
+            db.add(EnrollmentRequest(student_id=profile.id, classroom_id=room_id, status=state))
+        db.commit()
+
+
+def test_assessment_access_requires_approved_matching_enrollment(client, teacher, student, reference_data):
+    room = _classroom_id(client, teacher["headers"])
+    created = _make_assessment(client, teacher["headers"], reference_data["skill_ids"]["Python"], room)
+    _add_questions(client, teacher["headers"], created["assessment_id"])
+    _publish(client, teacher["headers"], created["assessment_id"])
+    for state, assignment, allowed in [("pending", True, False), ("rejected", True, False),
+                                      (None, True, False), ("approved", False, False),
+                                      ("approved", True, True)]:
+        _set_enrollment_state(client, student["headers"], room, state, assignment)
+        listed = client.get("/api/assessments", headers=student["headers"])
+        started = client.post(f"/api/assessments/{created['assessment_id']}/attempts",
+                              headers=student["headers"])
+        assert (listed.status_code == 200 and len(listed.json()) > 0 and started.status_code == 201) == allowed
 
 
 def _make_assessment(client, teacher_headers, skill_id, classroom_id):
@@ -84,6 +129,204 @@ def _publish(client, teacher_headers, assessment_id):
     response = client.post(f"/api/teacher/assessments/{assessment_id}/publish",
                            headers=teacher_headers)
     assert response.status_code == 200, response.text
+
+
+def _submit_attempt(client, headers, assessment_id, question_id):
+    started = client.post(f"/api/assessments/{assessment_id}/attempts", headers=headers)
+    assert started.status_code == 201, started.text
+    return client.post(
+        f"/api/assessments/attempts/{started.json()['attempt_id']}/submit",
+        headers=headers,
+        json={"answers": [{"question_id": question_id, "chosen_option": 1}]},
+    )
+
+
+def _count_attempts(assessment_id, student_profile_id):
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models.assessment import AssessmentAttemptCount
+    with SessionLocal() as db:
+        row = db.scalar(select(AssessmentAttemptCount).where(
+            AssessmentAttemptCount.assessment_id == assessment_id,
+            AssessmentAttemptCount.student_id == student_profile_id))
+        return row.submitted_attempt_count if row else 0
+
+
+def test_eight_finalized_attempts_allowed_and_ninth_rejected(client, teacher, student, reference_data):
+    headers = teacher["headers"]
+    room = _classroom_id(client, headers)
+    _enroll(client, student["headers"], room)
+    assessment = _make_assessment(client, headers, reference_data["skill_ids"]["Python"], room)
+    question = _add_questions(client, headers, assessment["assessment_id"])[0]
+    _publish(client, headers, assessment["assessment_id"])
+    for _ in range(8):
+        submitted = _submit_attempt(client, student["headers"], assessment["assessment_id"], question["question_id"])
+        assert submitted.status_code == 200, submitted.text
+    ninth = client.post(f"/api/assessments/{assessment['assessment_id']}/attempts", headers=student["headers"])
+    assert ninth.status_code == 409
+    assert ninth.json()["error_code"] == "ATTEMPT_LIMIT_REACHED"
+    profile_id = client.get("/api/profile", headers=student["headers"]).json()["id"]
+    assert _count_attempts(assessment["assessment_id"], profile_id) == 8
+
+
+def test_attempt_count_isolated_by_student_and_assessment(client, teacher, student, reference_data):
+    """Counter identity includes both assessment_id and student_id."""
+    from app.database import SessionLocal
+    from app.models.assessment import AssessmentAttemptCount
+
+    headers = teacher["headers"]
+    room = _classroom_id(client, headers)
+    _enroll(client, student["headers"], room)
+    other_student = register(client, full_name="Second Assessment Student")
+    _enroll(client, other_student["headers"], room)
+
+    first = _make_assessment(client, headers, reference_data["skill_ids"]["Python"], room)
+    first_id = first["assessment_id"]
+    first_question = _add_questions(client, headers, first_id)[0]
+    _publish(client, headers, first_id)
+    for _ in range(8):
+        response = _submit_attempt(client, student["headers"], first_id, first_question["question_id"])
+        assert response.status_code == 200, response.text
+
+    # The same assessment has an independent counter for another student.
+    second_student_attempt = client.post(
+        f"/api/assessments/{first_id}/attempts", headers=other_student["headers"])
+    assert second_student_attempt.status_code == 201, second_student_attempt.text
+
+    # A second assessment has a distinct counter for the original student.
+    second = _make_assessment(client, headers, reference_data["skill_ids"]["Python"], room)
+    second_id = second["assessment_id"]
+    _add_questions(client, headers, second_id)
+    _publish(client, headers, second_id)
+    second_assessment_attempt = client.post(
+        f"/api/assessments/{second_id}/attempts", headers=student["headers"])
+    assert second_assessment_attempt.status_code == 201, second_assessment_attempt.text
+
+    student_one_id = client.get("/api/profile", headers=student["headers"]).json()["id"]
+    student_two_id = client.get("/api/profile", headers=other_student["headers"]).json()["id"]
+    with SessionLocal() as db:
+        counters = {
+            (row.assessment_id, row.student_id): row.submitted_attempt_count
+            for row in db.query(AssessmentAttemptCount).filter(
+                AssessmentAttemptCount.assessment_id.in_([first_id, second_id]),
+                AssessmentAttemptCount.student_id.in_([student_one_id, student_two_id]),
+            )
+        }
+    assert counters[(first_id, student_one_id)] == 8
+    assert counters[(first_id, student_two_id)] == 0
+    assert counters[(second_id, student_one_id)] == 0
+    assert (second_id, student_two_id) not in counters
+
+
+def test_concurrent_finalization_at_limit_admits_only_eighth_attempt(
+    client, teacher, student, reference_data
+):
+    """Two independent DB sessions submit simultaneously at the same limit."""
+    from app.core.exceptions import APIError
+    from app.database import SessionLocal
+    from app.models.assessment import AssessmentAttempt
+    from app.services import assessment_service
+
+    headers = teacher["headers"]
+    room = _classroom_id(client, headers)
+    _enroll(client, student["headers"], room)
+    assessment = _make_assessment(client, headers, reference_data["skill_ids"]["Python"], room)
+    assessment_id = assessment["assessment_id"]
+    question = _add_questions(client, headers, assessment_id)[0]
+    _publish(client, headers, assessment_id)
+
+    # Seven finalizations leave exactly one slot. Add two open attempts as
+    # fixture state so both independent request threads can finalize at once.
+    for _ in range(7):
+        response = _submit_attempt(client, student["headers"], assessment_id, question["question_id"])
+        assert response.status_code == 200, response.text
+    profile_id = client.get("/api/profile", headers=student["headers"]).json()["id"]
+    with SessionLocal() as db:
+        attempts = [
+            AssessmentAttempt(assessment_id=assessment_id, student_id=profile_id,
+                              attempt_number=number, status="in_progress")
+            for number in (8, 9)
+        ]
+        db.add_all(attempts)
+        db.flush()
+        attempt_ids = [attempt.id for attempt in attempts]
+        db.commit()
+
+    user_id = client.get("/api/auth/me", headers=student["headers"]).json()["id"]
+    submit_together = Barrier(2, timeout=10)
+
+    def submit(attempt_id):
+        # Each worker owns a separate SQLAlchemy Session. The barrier ensures
+        # both transactions are launched together rather than issuing requests
+        # sequentially and calling that concurrency.
+        with SessionLocal() as db:
+            submit_together.wait()
+            try:
+                assessment_service.submit_attempt(
+                    db, user_id, attempt_id,
+                    [{"question_id": question["question_id"], "chosen_option": 1}],
+                )
+                return (200, None)
+            except APIError as exc:
+                db.rollback()
+                return (exc.status_code, exc.detail.get("error_code"))
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        outcomes = list(workers.map(submit, attempt_ids))
+
+    assert sorted(status for status, _ in outcomes) == [200, 409], outcomes
+    assert (409, "ATTEMPT_LIMIT_REACHED") in outcomes
+    assert _count_attempts(assessment_id, profile_id) == 8
+    with SessionLocal() as db:
+        attempts_by_status = db.query(AssessmentAttempt.status).filter(
+            AssessmentAttempt.id.in_(attempt_ids)).all()
+    assert sorted(status for (status,) in attempts_by_status) == ["graded", "in_progress"]
+
+
+def test_open_and_resumed_attempt_do_not_increment_counter(client, teacher, student, reference_data):
+    headers = teacher["headers"]
+    room = _classroom_id(client, headers)
+    _enroll(client, student["headers"], room)
+    assessment = _make_assessment(client, headers, reference_data["skill_ids"]["Python"], room)
+    _add_questions(client, headers, assessment["assessment_id"])
+    _publish(client, headers, assessment["assessment_id"])
+    first = client.post(f"/api/assessments/{assessment['assessment_id']}/attempts", headers=student["headers"])
+    resumed = client.post(f"/api/assessments/{assessment['assessment_id']}/attempts", headers=student["headers"])
+    assert first.status_code == resumed.status_code == 201
+    assert first.json()["attempt_id"] == resumed.json()["attempt_id"]
+    assert _count_attempts(assessment["assessment_id"], client.get("/api/profile", headers=student["headers"]).json()["id"]) == 0
+
+
+def test_finalize_counter_increments_once_and_rolls_back_on_counter_failure(client, teacher, student, reference_data, monkeypatch):
+    from app.database import SessionLocal
+    from app.services import assessment_service
+    headers = teacher["headers"]
+    room = _classroom_id(client, headers)
+    _enroll(client, student["headers"], room)
+    assessment = _make_assessment(client, headers, reference_data["skill_ids"]["Python"], room)
+    question = _add_questions(client, headers, assessment["assessment_id"])[0]
+    _publish(client, headers, assessment["assessment_id"])
+    started = client.post(f"/api/assessments/{assessment['assessment_id']}/attempts", headers=student["headers"]).json()
+    attempt_id = started["attempt_id"]
+    submit_url = f"/api/assessments/attempts/{attempt_id}/submit"
+    payload = {"answers": [{"question_id": question["question_id"], "chosen_option": 1}]}
+    assert client.post(submit_url, headers=student["headers"], json=payload).status_code == 200
+    assert client.post(submit_url, headers=student["headers"], json=payload).json()["error_code"] == "ATTEMPT_ALREADY_SUBMITTED"
+    profile_id = client.get("/api/profile", headers=student["headers"]).json()["id"]
+    assert _count_attempts(assessment["assessment_id"], profile_id) == 1
+
+    next_attempt = client.post(f"/api/assessments/{assessment['assessment_id']}/attempts", headers=student["headers"]).json()
+    monkeypatch.setattr(assessment_service, "_increment_submitted_attempt_count", lambda *_: (_ for _ in ()).throw(RuntimeError("counter failure")))
+    try:
+        client.post(f"/api/assessments/attempts/{next_attempt['attempt_id']}/submit", headers=student["headers"], json=payload)
+    except RuntimeError:
+        pass
+    with SessionLocal() as db:
+        from app.models.assessment import AssessmentAttempt
+        attempt = db.get(AssessmentAttempt, next_attempt["attempt_id"])
+        assert attempt.status == "in_progress"
+    assert _count_attempts(assessment["assessment_id"], profile_id) == 1
 
 
 def test_teacher_create_edit_publish_assessment(client, teacher, reference_data):
@@ -470,6 +713,10 @@ def test_expired_attempt_finalizes_on_result_read_and_event_repeat_is_idempotent
     assert payload["auto_submitted"] is True
     assert payload["percentage"] == 50.0
     assert [question["chosen_option"] for question in payload["questions"]] == ["1", "0"]
+    profile_id = client.get("/api/profile", headers=student["headers"]).json()["id"]
+    assert _count_attempts(created["assessment_id"], profile_id) == 1
+    client.get(f"/api/assessments/attempts/{attempt_id}", headers=student["headers"])
+    assert _count_attempts(created["assessment_id"], profile_id) == 1
 
     expired = client.post(
         f"/api/assessments/attempts/{attempt_id}/events",
@@ -526,6 +773,8 @@ def test_expired_attempt_ignores_late_answers_and_preserves_grade(
     assert payload["status"] == "graded"
     assert payload["percentage"] == 50.0
     assert [question["chosen_option"] for question in payload["questions"]] == ["1", None]
+    profile_id = client.get("/api/profile", headers=student["headers"]).json()["id"]
+    assert _count_attempts(created["assessment_id"], profile_id) == 1
 
     submit_late = client.post(
         f"/api/assessments/attempts/{attempt_id}/submit",
@@ -587,6 +836,8 @@ def test_first_expired_submit_ignores_invalid_payload_and_records_evidence_once(
     assert result.status_code == 200, result.text
     assert result.json()["percentage"] == payload["percentage"]
     assert result.json()["questions"][0]["chosen_option"] == "1"
+    profile_id = client.get("/api/profile", headers=student["headers"]).json()["id"]
+    assert _count_attempts(created["assessment_id"], profile_id) == 1
     rejected_save = client.put(
         f"/api/assessments/attempts/{attempt_id}/answers",
         headers=student["headers"],
@@ -639,6 +890,8 @@ def test_starting_expired_attempt_grades_old_attempt_and_starts_new_one(
     assert prior.status_code == 200, prior.text
     assert prior.json()["status"] == "graded"
     assert prior.json()["auto_submitted"] is True
+    profile_id = client.get("/api/profile", headers=student["headers"]).json()["id"]
+    assert _count_attempts(created["assessment_id"], profile_id) == 1
 
 
 def test_teacher_can_read_attempt_events_for_owned_assessment(client, teacher, student,

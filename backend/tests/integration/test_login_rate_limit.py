@@ -2,15 +2,13 @@
 import uuid
 
 from app.core.rate_limit import login_rate_limiter
+from tests.conftest import register
 
 
 def _new_account(client, suffix: str) -> dict:
     email = f"throttle-{suffix}-{uuid.uuid4().hex[:8]}@example.com"
     password = "throttle-password-1"
-    created = client.post("/api/auth/register", json={
-        "email": email, "password": password, "full_name": "Throttle Tester",
-    })
-    assert created.status_code == 201, created.text
+    register(client, email=email, password=password, full_name="Throttle Tester")
     login_rate_limiter.clear()  # registration must never influence the budget
     return {"email": email, "password": password}
 

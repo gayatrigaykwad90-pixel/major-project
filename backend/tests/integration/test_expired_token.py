@@ -7,6 +7,7 @@ from jose import jwt
 
 from app.config import settings
 from app.core.security import decode_access_token
+from tests.conftest import register
 
 
 def _mint(subject: str, lifetime: timedelta) -> str:
@@ -17,14 +18,15 @@ def _mint(subject: str, lifetime: timedelta) -> str:
 
 def _fresh_subject(client) -> str:
     unique = uuid.uuid4().hex[:10]
-    created = client.post("/api/auth/register", json={
-        "email": f"expired-token-{unique}@example.com", "password": "expired-token-pw",
-        "full_name": "Expiry Tester",
-    })
-    assert created.status_code == 201, created.text
-    claims = jwt.decode(created.json()["access_token"], settings.jwt_secret,
-                        algorithms=[settings.jwt_algorithm])
-    return str(claims["sub"])
+    account = register(client, email=f"expired-token-{unique}@example.com",
+                       password="expired-token-pw", full_name="Expiry Tester")
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import User
+
+    with SessionLocal() as db:
+        return str(db.scalar(select(User.id).where(User.email == account["email"])))
 
 
 def test_decode_rejects_past_exp():

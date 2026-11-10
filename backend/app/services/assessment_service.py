@@ -9,20 +9,23 @@ import statistics
 from datetime import datetime, timedelta, timezone
 
 from fastapi import status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.algorithms.assessment_grading import difficulty_breakdown, grade
 from app.core.exceptions import APIError, forbidden, not_found
+from app.database import is_sqlite
 from app.graph.graph_builder import sync_student_skills
 from app.models.assessment import (
     Assessment,
     AssessmentAnswer,
     AssessmentAttempt,
+    AssessmentAttemptCount,
     AssessmentEvent,
     AssessmentQuestion,
 )
 from app.models.classroom import Classroom
+from app.models.enrollment import EnrollmentRequest
 from app.models.skill import Skill
 from app.models.student import StudentProfile
 from app.models.student_skill import SkillEvidence
@@ -73,6 +76,99 @@ def _expire_attempt(db: Session, attempt: AssessmentAttempt, *,
     else:
         _finalize(db, attempt, questions, assessment, auto_submitted=True)
     return True
+
+def _get_submitted_attempt_count_lock(db, assessment_id, student_id):
+    """Return the locked row for the submitted attempt count.
+
+    Ensures a row exists and acquires a SELECT FOR UPDATE lock.
+    PostgreSQL honors the row lock. SQLite ignores SELECT FOR UPDATE and
+    serializes these write transactions at the database level instead.
+    The caller is responsible for calling db.flush() after this if needed.
+    """
+    # Insert if missing, then lock.
+    if is_sqlite:
+        db.execute(
+            text(
+                "INSERT OR IGNORE INTO assessment_attempt_counts "
+                "(assessment_id, student_id, submitted_attempt_count) "
+                "VALUES (:a, :s, 0)"
+            ),
+            {"a": assessment_id, "s": student_id},
+        )
+    else:
+        db.execute(
+            text(
+                "INSERT INTO assessment_attempt_counts "
+                "(assessment_id, student_id, submitted_attempt_count) "
+                "VALUES (:a, :s, 0) "
+                "ON CONFLICT (assessment_id, student_id) DO NOTHING"
+            ),
+            {"a": assessment_id, "s": student_id},
+        )
+
+    return (
+        db.query(AssessmentAttemptCount)
+        .filter(
+            AssessmentAttemptCount.assessment_id == assessment_id,
+            AssessmentAttemptCount.student_id == student_id,
+        )
+        .with_for_update()
+        .first()
+    )
+
+
+def _check_attempt_limit(db, assessment_id: int, student_id: int) -> None:
+    """Raise if the student already has 8 submitted attempts.
+
+    Calls _get_submitted_attempt_count_lock, which inserts-if-missing and
+    uses PostgreSQL row locking. SQLite does not provide that row-level lock;
+    its concurrent behavior depends on SQLite's write-transaction locking.
+    """
+    row = _get_submitted_attempt_count_lock(db, assessment_id, student_id)
+    if row is None:
+        # Should not happen after INSERT OR IGNORE / ON CONFLICT above.
+        raise _conflict(
+            "Maximum of 8 submitted attempts reached for this assessment.",
+            "ATTEMPT_LIMIT_REACHED",
+        )
+    if row.submitted_attempt_count >= 8:
+        raise _conflict(
+            "Maximum of 8 submitted attempts reached for this assessment.",
+            "ATTEMPT_LIMIT_REACHED",
+        )
+
+
+def _increment_submitted_attempt_count(db, assessment_id: int, student_id: int) -> int:
+    """Atomically increment the submitted attempt count, enforcing the
+    8‑attempt limit. Returns the new count.
+
+    The count is checked and incremented within the same transaction. On
+    PostgreSQL, SELECT FOR UPDATE serializes increments for this counter row.
+    SQLite ignores that clause and relies on its coarser write locking.
+
+    Only finalized (graded) attempts increment the counter; in-progress attempts
+    do not count.
+    """
+    # Ensure the counter row exists and acquire a row lock.
+    row = _get_submitted_attempt_count_lock(db, assessment_id, student_id)
+
+    if row is None:
+        # Should not happen after INSERT OR IGNORE / ON CONFLICT above.
+        raise _conflict(
+            "Maximum of 8 submitted attempts reached for this assessment.",
+            "ATTEMPT_LIMIT_REACHED",
+        )
+
+    if row.submitted_attempt_count >= 8:
+        raise _conflict(
+            "Maximum of 8 submitted attempts reached for this assessment.",
+            "ATTEMPT_LIMIT_REACHED",
+        )
+
+    # Increment within the transaction holding the relevant database lock.
+    row.submitted_attempt_count += 1
+    db.flush()
+    return row.submitted_attempt_count
 
 
 def effective_percentage(attempt: AssessmentAttempt) -> float:
@@ -320,9 +416,19 @@ def set_published(db: Session, teacher_id: int, assessment_id: int, publish: boo
 
 def _student_profile(db: Session, user_id: int) -> StudentProfile:
     profile = get_profile(db, user_id)
-    if profile.classroom_id is None:
-        raise forbidden("Your account is not enrolled in a classroom.")
+    _assert_enrollment(db, profile, profile.classroom_id)
     return profile
+
+
+def _assert_enrollment(db: Session, profile: StudentProfile, classroom_id: int | None) -> None:
+    if classroom_id is None or profile.classroom_id != classroom_id or not db.scalar(
+        select(EnrollmentRequest.id).where(
+            EnrollmentRequest.student_id == profile.id,
+            EnrollmentRequest.classroom_id == classroom_id,
+            EnrollmentRequest.status == "approved",
+        )
+    ):
+        raise forbidden("An approved enrollment matching your classroom assignment is required.")
 
 
 def list_student_assessments(db: Session, user_id: int) -> list[dict]:
@@ -440,6 +546,9 @@ def start_attempt(db: Session, user_id: int, assessment_id: int) -> dict:
         return _attempt_payload(db, open_attempt, assessment, questions, answers, include_keys=False)
     if open_attempt is not None:  # expired while unsubmitted — grade what was saved
         _expire_attempt(db, open_attempt, assessment=assessment, profile=profile, questions=questions)
+
+    # Enforce the 8-submitted-attempt cap before allowing a new attempt.
+    _check_attempt_limit(db, assessment.id, profile.id)
     next_number = (db.scalar(select(func.max(AssessmentAttempt.attempt_number)).where(
         AssessmentAttempt.assessment_id == assessment.id,
         AssessmentAttempt.student_id == profile.id)) or 0) + 1
@@ -466,6 +575,8 @@ def _owned_attempt(db: Session, user_id: int, attempt_id: int) -> tuple[StudentP
                                AssessmentAttempt.student_id == profile.id))
     if attempt is None:
         raise not_found("Attempt")
+    assessment = db.get(Assessment, attempt.assessment_id)
+    _assert_enrollment(db, profile, assessment.classroom_id if assessment else None)
     return profile, attempt
 
 
@@ -530,6 +641,8 @@ def _finalize(db: Session, attempt: AssessmentAttempt, questions: list[Assessmen
             row.marks_awarded = result["marks_awarded"]
             db.add(row)
     attempt.status = "graded"
+    # Increment the submitted attempt count (with row locking).
+    _increment_submitted_attempt_count(db, assessment.id, attempt.student_id)
     attempt.auto_submitted = auto_submitted
     attempt.submitted_at = datetime.now(timezone.utc)
     attempt.raw_score = verdict["raw_score"]

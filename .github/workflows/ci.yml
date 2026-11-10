@@ -6,6 +6,61 @@ on:
   pull_request:
 
 jobs:
+  auth-rate-limit-python312:
+    name: Auth and rate limits (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - name: Install backend test dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Test login rate limits
+        run: python -m pytest tests/integration/test_login_rate_limit.py tests/unit/test_rate_limiter.py tests/unit/test_auth_routes.py -q
+
+  email-migration-postgresql:
+    name: Email migration (PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PG_TEST_HOST: postgres
+      PG_TEST_USER: edugraph_migration_test
+      PG_TEST_PASSWORD: disposable_ci_only_password
+      PG_TEST_DATABASE: edugraph_migration_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: edugraph_migration_test
+          POSTGRES_PASSWORD: disposable_ci_only_password
+          POSTGRES_DB: edugraph_migration_test
+        options: >-
+          --health-cmd "pg_isready -U edugraph_migration_test -d edugraph_migration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - name: Install backend test dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Test email migration on disposable PostgreSQL
+        run: python -m pytest tests/integration/test_email_migration_postgresql.py -q
+
   backend:
     name: Backend (lint + tests)
     runs-on: ubuntu-latest

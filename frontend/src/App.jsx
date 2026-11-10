@@ -34,6 +34,8 @@ import WhatIfSimulator from "./components/whatif/WhatIfSimulator";
 import SimulationResult from "./components/whatif/SimulationResult";
 import StudentAssessments from "./components/assessments/StudentAssessments";
 import TeacherAssessments from "./components/assessments/TeacherAssessments";
+import EnrollmentPanel from "./components/enrollment/EnrollmentPanel";
+import StudentOnboarding from "./components/onboarding/StudentOnboarding";
 import { greeting, humanize } from "./utils/formatters";
 
 /* Route ids used by the top nav and footer map onto the internal section names
@@ -42,8 +44,8 @@ const ROUTES = {
   dashboard: "Overview", skills: "Skills", careers: "Careers",
   gap: "Skill gaps", path: "Learning path", profile: "Profile",
   coach: "AI Coach", resume: "Resume", recommendations: "Recommendations", progress: "Progress",
-  curriculum: "Curriculum", whatif: "What if", exams: "Assessments",
-  teacher: "Teacher dashboard", students: "Teacher students", assessments: "Teacher assessments",
+  curriculum: "Curriculum", whatif: "What if", exams: "Assessments", classrooms: "Classrooms",
+  teacher: "Teacher dashboard", students: "Teacher students", assessments: "Teacher assessments", enrollment: "Enrollment requests",
   admin: "Admin dashboard", adminAnalytics: "Admin analytics",
 };
 const NAV_FOR_SECTION = {
@@ -51,7 +53,7 @@ const NAV_FOR_SECTION = {
   "Skill gaps": "gap", "Learning path": "path",
   "AI Coach": "coach", Assessments: "exams",
   "Teacher dashboard": "teacher", "Teacher students": "students",
-  "Teacher assessments": "assessments",
+  "Teacher assessments": "assessments", Classrooms: "classrooms", "Enrollment requests": "enrollment",
   "Admin dashboard": "admin", "Admin analytics": "adminAnalytics",
 };
 /* Role-scoped sections: the top nav, footer, and renderer only offer what the
@@ -61,16 +63,16 @@ const NAV_FOR_SECTION = {
 const STUDENT_SECTIONS = ["Overview", "Skills", "Careers", "Skill gaps", "Learning path",
   "AI Coach", "Assessments", "Profile", "Resume", "Recommendations", "Progress", "Curriculum", "What if"];
 const SECTIONS_FOR_ROLE = {
-  student: STUDENT_SECTIONS,
-  teacher: ["Teacher dashboard", "Teacher students", "Teacher assessments"],
+  student: [...STUDENT_SECTIONS, "Classrooms"],
+  teacher: ["Teacher dashboard", "Teacher students", "Teacher assessments", "Enrollment requests"],
   placement_admin: ["Admin dashboard", "Admin analytics"],
 };
 const HOME_FOR_ROLE = {
   student: "Overview", teacher: "Teacher dashboard", placement_admin: "Admin dashboard",
 };
 const NAV_FOR_ROLE = {
-  student: [...NAV_ITEMS, { id: "exams", label: "Assessments" }],
-  teacher: [{ id: "teacher", label: "Dashboard" }, { id: "students", label: "Students" }, { id: "assessments", label: "Assessments" }],
+  student: [...NAV_ITEMS, { id: "classrooms", label: "Classrooms" }, { id: "exams", label: "Assessments" }],
+  teacher: [{ id: "teacher", label: "Dashboard" }, { id: "students", label: "Students" }, { id: "enrollment", label: "Enrollment requests" }, { id: "assessments", label: "Assessments" }],
   placement_admin: [{ id: "admin", label: "Dashboard" }, { id: "adminAnalytics", label: "Analytics" }],
 };
 /* URL-facing role slugs. Login/register routes carry the role picked on the
@@ -90,9 +92,8 @@ const ROLE_PICKER = [
 const normaliseRoleParam = value => ROLE_FOR_SLUG[value] || null;
 /* The three routes that render for signed-out visitors; anything else with no
    session redirects to `/` (the landing page) instead of looping. */
-const LOGGED_OUT_PATHS = new Set(["choose-role", "login", "register"]);
+const LOGGED_OUT_PATHS = new Set(["choose-role", "login", "register", "verify-email"]);
 
-const blankProfile = { university: "", degree: "", graduation_year: "", target_career_id: "" };
 const bucketTone = { strong: "met", moderate: "medium", weak: "high", missing: "critical" };
 
 /* Head copy per section so the shell labels every page the same way. */
@@ -113,6 +114,8 @@ const PAGE_HEAD = {
   "Teacher dashboard": ["Dashboard", "Your assigned classrooms and the students in them."],
   "Teacher students": ["Students", "Readiness and guidance notes for students in classrooms you own."],
   "Teacher assessments": ["Assessments", "Create and manage assessments for your assigned classrooms."],
+  Classrooms: ["Classrooms", "Browse available classrooms and request enrollment. The catalog is unfiltered."],
+  "Enrollment requests": ["Enrollment requests", "Review requests for classrooms assigned to you."],
   "Admin dashboard": ["Dashboard", "Institution-level view across students, teachers, and classrooms."],
   "Admin analytics": ["Placement analytics", "Career-level aggregates — never individual student records."],
 };
@@ -146,23 +149,31 @@ function Empty({ children = "Nothing to show yet. Add a career target and your s
 }
 
 function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
-  const { login, register, logout } = useAuth();
+  const { login, register, logout, resendVerification } = useAuth();
   const [email, setEmail] = useState(""), [password, setPassword] = useState(""), [name, setName] = useState("");
   const [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [actualRole, setActualRole] = useState(null);
+  const [errorCode, setErrorCode] = useState(""), [verificationPending, setVerificationPending] = useState(false);
+  const [resendBusy, setResendBusy] = useState(false), [resendMessage, setResendMessage] = useState("");
   const isLogin = mode !== "register";
   const authPath = isLogin ? "login" : "register";
   const roleLabel = selectedRole ? ROLE_LABEL[selectedRole] : null;
 
   /* Switching mode or role starts the attempt over: a role-mismatch warning
      must not follow the user into the next sign-in. */
-  useEffect(() => { setError(""); setActualRole(null); }, [mode, selectedRole]);
+  useEffect(() => {
+    setError(""); setErrorCode(""); setActualRole(null); setVerificationPending(false); setResendMessage("");
+  }, [mode, selectedRole]);
 
   async function submit(event) {
     event.preventDefault(); setError(""); setActualRole(null); setBusy(true); onFlow(true);
     try {
-      if (isLogin) await login(email, password);
-      else await register(email, password, name);
+      if (!isLogin) {
+        await register(email, password, name);
+        setVerificationPending(true);
+        return;
+      }
+      await login(email, password);
       /* The token is stored now, but the workspace it may open is the server's
          call: GET /auth/me re-derives role from the session, and a selected
          role that disagrees with it ends the session instead of routing in. */
@@ -175,8 +186,16 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
       }
       onVerified(who);
       navigate(`/dashboard/${SLUG_FOR_ROLE[who.role] || "student"}`, { replace: true });
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(e.message); setErrorCode(e.code || ""); }
     finally { setBusy(false); onFlow(false); }
+  }
+  async function resend() {
+    setResendBusy(true); setResendMessage(""); setError("");
+    try {
+      const result = await resendVerification(email);
+      setResendMessage(result.message || "If this account needs verification, an email will be sent shortly.");
+    } catch (e) { setError(e.message || "Could not request a verification email."); }
+    finally { setResendBusy(false); }
   }
   const pickRole = role => navigate(`/${authPath}?role=${SLUG_FOR_ROLE[role]}`);
   const switchMode = () => navigate(`/${isLogin ? "register" : "login"}${selectedRole ? `?role=${SLUG_FOR_ROLE[selectedRole]}` : ""}`);
@@ -205,6 +224,15 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
       <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label>Password<input type="password" minLength="8" autoComplete={isLogin ? "current-password" : "new-password"} required value={password} onChange={e => setPassword(e.target.value)} /></label>
       {error && <p className="error" role="alert">{error}</p>}
+      {isLogin && errorCode === "EMAIL_NOT_VERIFIED" && (
+        <div className="stack">
+          <p className="muted">Verify your email before signing in. If the link expired, request another one.</p>
+          <button type="button" className="secondary" disabled={resendBusy || !email} onClick={resend}>
+            {resendBusy ? "Please wait…" : "Resend verification email"}
+          </button>
+          {resendMessage && <p role="status">{resendMessage}</p>}
+        </div>
+      )}
       {actualRole && (
         <div className="auth-mismatch-actions">
           <button type="button" className="secondary" onClick={() => navigate(`/login?role=${SLUG_FOR_ROLE[actualRole]}`)}>
@@ -223,6 +251,23 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
       {onBack && <> · <button type="button" onClick={onBack}>Back to home</button></>}
     </p>
   );
+
+  if (verificationPending) {
+    return (
+      <main className="auth-wrap">
+        <section className="auth-card" aria-live="polite">
+          <div className="brand-mark">EG</div>
+          <p className="eyebrow">EduGraph · Email verification</p>
+          <h1>Check your email</h1>
+          <p className="muted">We created your student account. Open the verification link sent to {email}; you can sign in after verifying.</p>
+          <button type="button" className="secondary" disabled={resendBusy} onClick={resend}>{resendBusy ? "Please wait…" : "Resend verification email"}</button>
+          {resendMessage && <p role="status">{resendMessage}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+          <p className="auth-switch"><button type="button" onClick={() => navigate("/login?role=student")}>Go to sign in</button></p>
+        </section>
+      </main>
+    );
+  }
 
   /* Registration stays student-only: the API always creates a student account
      (elevated roles are operator-provisioned), so a teacher/administrator
@@ -300,6 +345,55 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
 }
 
 
+function VerifyEmailScreen({ token }) {
+  const { verifyEmail, resendVerification } = useAuth();
+  const [email, setEmail] = useState("");
+  const [status, setStatus] = useState("idle"), [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function verify() {
+    if (!token) return;
+    setBusy(true); setStatus("loading"); setMessage("");
+    try {
+      const result = await verifyEmail(token);
+      setStatus("success"); setMessage(result.message || "Email verified. You can now sign in.");
+    } catch (error) {
+      setStatus("error"); setMessage(error.message || "This verification link is invalid or expired.");
+    } finally { setBusy(false); }
+  }
+
+  async function resend() {
+    setBusy(true); setStatus("loading"); setMessage("");
+    try {
+      const result = await resendVerification(email);
+      setStatus("sent"); setMessage(result.message || "If this account needs verification, an email will be sent shortly.");
+    } catch (error) {
+      setStatus("error"); setMessage(error.message || "Could not request a verification email.");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <main className="auth-wrap">
+      <section className="auth-card" aria-live="polite">
+        <div className="brand-mark">EG</div>
+        <p className="eyebrow">EduGraph · Email verification</p>
+        <h1>{status === "success" ? "Email verified" : "Verify your email"}</h1>
+        {token && status === "idle" && <p className="muted">Confirm your email address to enable your student account.</p>}
+        {status === "loading" && <p className="muted">Please wait…</p>}
+        {message && <p className={status === "error" ? "error" : "muted"} role={status === "error" ? "alert" : "status"}>{message}</p>}
+        {token && status !== "success" && <button type="button" className="primary" disabled={busy} onClick={verify}>{busy ? "Please wait…" : "Verify email"}</button>}
+        {(!token || status === "error") && status !== "loading" && (
+          <div className="stack">
+            <label>Email address<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
+            <button type="button" className="secondary" disabled={busy || !email} onClick={resend}>Resend verification email</button>
+          </div>
+        )}
+        {(status === "success" || status === "sent") && <button type="button" className="secondary" onClick={() => navigate("/login?role=student")}>Go to sign in</button>}
+      </section>
+    </main>
+  );
+}
+
 /* Logged-out flow, URL-driven: `/` is the Figma Home page (the front door),
    `#/choose-role` is the Student / Teacher / Administrator selection every
    landing CTA funnels through, and `#/login` / `#/register` open the auth
@@ -308,6 +402,7 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
 function LoggedOut({ route, onVerified, onFlow }) {
   const view = route.path[0] || "";
   const mode = route.query.get("mode") === "register" ? "register" : "login";
+  if (view === "verify-email") return <VerifyEmailScreen token={route.query.get("token") || ""} />;
   if (view === "choose-role") return <RoleSelect mode={mode} />;
   if (view === "login" || view === "register") {
     return (
@@ -410,25 +505,32 @@ function App() {
   const { token, logout } = useAuth();
   const route = useHashRoute();
   const onAuthScreen = route.path[0] === "login" || route.path[0] === "register";
-  const [section, setSection] = useState("Overview"), [profile, setProfile] = useState(blankProfile), [careers, setCareers] = useState([]);
+  const [section, setSection] = useState("Overview"), [profile, setProfile] = useState(null), [careers, setCareers] = useState([]);
+
+  /* Section status computed from profile and skills data — mirrors backend
+     profile_completion_pct rules: education, project, skills, target_career_id. */
+  const hasEducation = profile?.has_education ?? false;
+  const hasProject = profile?.has_project ?? false;
+  const hasSkills = profile?.has_skills ?? false;
+  const targetCareerId = profile?.target_career_id != null;
   const [readiness, setReadiness] = useState(null), [skills, setSkills] = useState([]), [gaps, setGaps] = useState([]), [path, setPath] = useState([]);
   const [resources, setResources] = useState([]), [curriculumGaps, setCurriculumGaps] = useState([]), [progress, setProgress] = useState([]);
   const [graph, setGraph] = useState({ nodes: [], edges: [] }), [careerGaps, setCareerGaps] = useState({});
   const [candidates, setCandidates] = useState([]), [uploadedDocument, setUploadedDocument] = useState(null), [file, setFile] = useState(null);
-  const [requirementCareer, setRequirementCareer] = useState(null), [requirementItems, setRequirementItems] = useState([]), [requirementBusy, setRequirementBusy] = useState(false);
+  const [requirementCareer, setRequirementCareer] = useState(null), [requirementItems, setRequirementItems] = useState([]), [requirementBusy, setRequirementBusy] = useState(false), [_requirementGaps, _setRequirementGaps] = useState({});
   const [simResult, setSimResult] = useState(null), [gapFilter, setGapFilter] = useState("all");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [apiState, setApiState] = useState("checking"), [, setLoaded] = useState(false);
   const [me, setMe] = useState(null);
   const [meError, setMeError] = useState(""), [authFlow, setAuthFlow] = useState(false);
+  const [profileStatus, setProfileStatus] = useState("idle"), [profileLoadError, setProfileLoadError] = useState("");
+  const [profileReload, setProfileReload] = useState(0);
   const [staffDashboard, setStaffDashboard] = useState(null), [studentDashboard, setStudentDashboard] = useState(null);
   /* Verified identity: null until GET /auth/me answers, so no data effect,
      nav allowlist, or renderer runs off an unverified client-side claim. */
   const role = me?.role ?? null;
   const allowedSections = useMemo(() => SECTIONS_FOR_ROLE[role] || SECTIONS_FOR_ROLE.student, [role]);
-  const [form, setForm] = useState(blankProfile);
   const careerRequests = useRef(new Set());
-  const setProfileValue = (key, value) => setForm(current => ({ ...current, [key]: value }));
 
   /* A nav/footer id outside the role's allowlist lands on that role's home —
      the backend would answer 403 for the data calls anyway. */
@@ -445,12 +547,32 @@ function App() {
     if (!token) return;
     let active = true;
     getCareers().then(c => { if (active) { setCareers(c); setApiState("online"); } }).catch(e => { if (active) { setError(e.message); setApiState("offline"); setLoaded(true); } });
-    if (role === "student") getProfile().then(p => {
-      if (!active) return;
-      setProfile(p); setForm({ university: p.university || "", degree: p.degree || "", graduation_year: p.graduation_year || "", target_career_id: p.target_career_id || "" });
-    }).catch(e => { if (active) setError(e.message); });
     return () => { active = false; };
   }, [token, role]);
+
+  /* Onboarding completion is server-derived from saved profile, education,
+     project, skill, and target-career records. No browser flag can bypass it. */
+  useEffect(() => {
+    if (!token || role !== "student") {
+      setProfile(null);
+      setProfileStatus("idle");
+      setProfileLoadError("");
+      return undefined;
+    }
+    let active = true;
+    setProfileStatus("loading");
+    setProfileLoadError("");
+    getProfile().then(savedProfile => {
+      if (!active) return;
+      setProfile(savedProfile);
+      setProfileStatus("ready");
+    }).catch(loadError => {
+      if (!active) return;
+      setProfileLoadError(loadError.message || "Could not verify your onboarding progress.");
+      setProfileStatus("error");
+    });
+    return () => { active = false; };
+  }, [token, role, profileReload]);
 
   /* Staff data loads stay role-scoped so a teacher/admin sign-in never calls the
      student endpoints that would answer 403. */
@@ -532,7 +654,10 @@ function App() {
       .then(m => { if (active) setMe(m); })
       .catch(e => {
         if (!active) return;
-        if (e.status === 401) setMe(null); // the 401 handler already ended the session
+        if (e.status === 401 || e.code === "EMAIL_NOT_VERIFIED") {
+          setMe(null); // the API client already ended invalid/blocked sessions
+          setMeError("");
+        }
         else setMeError(e.message);
       });
     return () => { active = false; };
@@ -540,29 +665,35 @@ function App() {
   useEffect(() => { if (!token) { setMe(null); setMeError(""); } }, [token]);
   useEffect(() => { if (!onAuthScreen) setAuthFlow(false); }, [onAuthScreen]);
 
-  /* Route guards replace (never push) so Back cannot oscillate between a
-     blocked URL and its redirect: signed out, only /, choose-role, login and
-     register render — anything else resolves to the landing page; signed in,
-     every URL resolves to /dashboard/<verified-role-slug>. */
+  /* Route guards replace (never push) so Back cannot oscillate. Students must
+     have backend-confirmed onboarding completion before opening the dashboard. */
   const homeRoute = me ? `/dashboard/${SLUG_FOR_ROLE[me.role] || "student"}` : null;
-  const roleRouteOk = route.path[0] === "dashboard" && route.path[1] === SLUG_FOR_ROLE[me?.role];
-  const redirectTarget = !token
-    ? (route.path[0] && !LOGGED_OUT_PATHS.has(route.path[0]) ? "/" : null)
-    : (me && !authFlow && !roleRouteOk ? homeRoute : null);
+  const dashboardRoute = route.path[0] === "dashboard" && route.path[1] === SLUG_FOR_ROLE[me?.role];
+  const onboardingRoute = route.path[0] === "onboarding";
+  const studentIncomplete = role === "student" && profileStatus === "ready" && profile?.onboarding_complete !== true;
+  let redirectTarget = null;
+  if (!token) redirectTarget = route.path[0] && !LOGGED_OUT_PATHS.has(route.path[0]) ? "/" : null;
+  else if (me && !authFlow) {
+    if (role === "student") {
+      if (profileStatus === "ready" && studentIncomplete && !onboardingRoute) redirectTarget = "/onboarding";
+      else if (profileStatus === "ready" && !studentIncomplete && !dashboardRoute && !onboardingRoute) redirectTarget = homeRoute;
+    } else if (!dashboardRoute) redirectTarget = homeRoute;
+  }
   useEffect(() => { if (redirectTarget) navigate(redirectTarget, { replace: true }); }, [redirectTarget]);
 
-  async function saveProfile(event) {
-    event.preventDefault(); setBusy(true); setError(""); setNotice("");
-    try {
-      const saved = await updateProfile({ ...form, graduation_year: form.graduation_year ? Number(form.graduation_year) : null, target_career_id: form.target_career_id ? Number(form.target_career_id) : null });
-      setProfile(saved); setNotice("Profile saved.");
-    } catch (e) { setError(e.message); } finally { setBusy(false); }
-  }
   async function chooseCareer(id) {
+    setBusy(true); setError("");
     try {
       const saved = await updateProfile({ target_career_id: id });
-      setProfile(saved); setForm(current => ({ ...current, target_career_id: id })); setNotice("Career target updated.");
+      setProfile(saved); setNotice("Career target updated.");
+      /* Auto-open requirements with gap analysis after selecting a career */
+      setRequirementCareer(careers.find(c => c.id === id) || null);
+      setRequirementBusy(true);
+      const result = await analyzeCareerGap(id);
+      setRequirementItems(result.items || []);
+      _setRequirementGaps(current => ({ ...current, [id]: result.items || [] }));
     } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
   }
   async function openRequirements(careerId) {
     setRequirementCareer(careers.find(c => c.id === careerId) || null);
@@ -624,9 +755,18 @@ function App() {
      until AuthScreen routes to the dashboard or logs the session back out. */
   if (onAuthScreen && authFlow) return <LoggedOut route={route} onVerified={setMe} onFlow={setAuthFlow} />;
   if (meError) return <SessionError message={meError} onRetry={() => setMeError("")} onSignOut={logout} />;
+  if (role === "student" && profileStatus !== "ready" && profileStatus !== "error") return <SessionScreen status="Checking your saved onboarding progress…" />;
+  if (role === "student" && profileStatus === "error") return <SessionError message={`We could not verify onboarding completion: ${profileLoadError}`} onRetry={() => setProfileReload(value => value + 1)} onSignOut={logout} />;
   /* Verified session, but the URL still points at an auth route (or a wrong
      dashboard): hold here — the redirect effect above rewrites it. */
   if (!me || onAuthScreen) return <SessionScreen />;
+  if (role === "student" && onboardingRoute) return <StudentOnboarding
+    initialStep={route.query.get("step") || "education"}
+    onProfileChange={setProfile}
+    onSignOut={logout}
+  />;
+  if (studentIncomplete || (role === "student" && !dashboardRoute)) return <SessionScreen status="Opening the required student setup…" />;
+  if (role !== "student" && !dashboardRoute) return <SessionScreen status="Opening your role workspace…" />;
 
   const [heading, headingCopy] = PAGE_HEAD[section] || [section, ""];
 
@@ -661,16 +801,37 @@ function App() {
         {isStudent && section === "Overview" && <StudentDashboard data={studentDashboard} careerName={studentDashboard?.career?.name || targetCareer?.name} skills={skills} readiness={readiness} gaps={openGaps} progress={progress} resources={resources} greeting={greeting()} onNavigate={go}/>}
 
         {isStudent && section === "Profile" && (
-          <Panel title="Profile details">
-            <p className="muted">Your profile helps EduGraph match curriculum and careers.</p>
-            <form className="form-grid" onSubmit={saveProfile}>
-              <label>University<input value={form.university} onChange={e => setProfileValue("university", e.target.value)} maxLength="255" /></label>
-              <label>Degree<input value={form.degree} onChange={e => setProfileValue("degree", e.target.value)} maxLength="255" /></label>
-              <label>Graduation year<input type="number" min="1950" max="2100" value={form.graduation_year} onChange={e => setProfileValue("graduation_year", e.target.value)} /></label>
-              <label>Target career<select value={form.target_career_id} onChange={e => setProfileValue("target_career_id", e.target.value)}><option value="">Select a career</option>{careers.map(career => <option key={career.id} value={career.id}>{career.name}</option>)}</select></label>
-              <div className="form-actions"><button className="primary" disabled={busy}>Save profile</button><span>{profile?.profile_completion_pct ?? 0}% complete</span></div>
-            </form>
-          </Panel>
+          <fieldset className="profile-section" aria-labelledby="profile-section-title">
+            <legend id="profile-section-title" className="visually-hidden">Profile completion</legend>
+            <div className="completion-bar">
+              <div className="completion-percentage">{profile?.profile_completion_pct ?? 0}% complete</div>
+              <div className="completion-bar-fill" style={{ width: `${profile?.profile_completion_pct ?? 0}%` }}></div>
+            </div>
+            <p className="muted small">{profile?.profile_completion_pct ?? 0}% complete — based on 4 sections: education, project history, student skills, and target career selection.</p>
+            <div className="section-statuses">
+              <div className="section-status-item" title="Education section">
+                <span className={hasEducation ? "status-complete" : "status-incomplete"} aria-hidden="true">✓</span>
+                <span>Education</span>
+                {hasEducation || <button className="nav-link" onClick={() => navigate("/onboarding?step=education")}>Add education</button>}
+              </div>
+              <div className="section-status-item" title="Project history section">
+                <span className={hasProject ? "status-complete" : "status-incomplete"} aria-hidden="true">✓</span>
+                <span>Projects</span>
+                {hasProject || <button className="nav-link" onClick={() => navigate("/onboarding?step=project")}>Add projects</button>}
+              </div>
+              <div className="section-status-item" title="Student skills section">
+                <span className={hasSkills ? "status-complete" : "status-incomplete"} aria-hidden="true">✓</span>
+                <span>Skills</span>
+                {hasSkills || <button className="nav-link" onClick={() => navigate("/onboarding?step=skills")}>Add skills</button>}
+              </div>
+              <div className="section-status-item" title="Target career section">
+                <span className={targetCareerId ? "status-complete" : "status-incomplete"} aria-hidden="true">✓</span>
+                <span>Target career</span>
+                {targetCareerId || <button className="nav-link" onClick={() => navigate("/onboarding?step=career")}>Select career</button>}
+              </div>
+            </div>
+            <button className="secondary" onClick={() => navigate("/onboarding")}>Review onboarding details</button>
+          </fieldset>
         )}
 
         {isStudent && section === "Careers" && (
@@ -794,6 +955,7 @@ function App() {
         {isStudent && section === "AI Coach" && <AiCoachPanel />}
 
         {isStudent && section === "Assessments" && <StudentAssessments />}
+        {isStudent && section === "Classrooms" && <EnrollmentPanel mode="student" />}
 
         {isStudent && section === "Progress" && (
           <Panel title="My learning progress" intro="Resources you have started. Update the status as you go.">
@@ -826,6 +988,7 @@ function App() {
         )}
 
         {role === "teacher" && section === "Teacher assessments" && <TeacherAssessments onRefresh={refresh}/>}
+        {role === "teacher" && section === "Enrollment requests" && <EnrollmentPanel mode="teacher" />}
 
         {role === "placement_admin" && section === "Admin dashboard" && <AdminDashboard data={staffDashboard} greeting={staffGreeting}/>}
 
