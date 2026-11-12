@@ -186,7 +186,7 @@ describe("onboarding step behavior", () => {
   });
 
   it("keeps resume suggestions in review until the student explicitly saves them", async () => {
-    api.uploadResume.mockResolvedValue({ id: 31 });
+    api.uploadResume.mockResolvedValue({ id: 31, job: { status: "completed" } });
     api.extractSkills.mockResolvedValue([{ skill_id: 5, skill_name: "Python", matched_text: "Python projects", match_type: "keyword" }]);
     render(<StudentOnboarding initialStep="skills" onProfileChange={vi.fn()} onSignOut={vi.fn()} />);
     const file = new File(["resume"], "resume.pdf", { type: "application/pdf" });
@@ -197,5 +197,18 @@ describe("onboarding step behavior", () => {
     expect(screen.getByText(/Python projects/)).toBeInTheDocument();
     expect(api.commitSkills).not.toHaveBeenCalled();
     expect(screen.getByText(/^0 of 4 steps complete/)).toBeInTheDocument();
+  });
+
+  it("shows document extraction failures instead of trying skill matching", async () => {
+    api.uploadResume.mockResolvedValue({
+      id: 31,
+      job: { status: "failed", error_message: "No extractable text found; this may be a scanned-image document" },
+    });
+    render(<StudentOnboarding initialStep="skills" onProfileChange={vi.fn()} onSignOut={vi.fn()} />);
+    const file = new File(["resume"], "resume.pdf", { type: "application/pdf" });
+    fireEvent.change(await screen.findByLabelText("Resume (PDF or DOCX)"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Upload and review suggestions" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No extractable text found");
+    expect(api.extractSkills).not.toHaveBeenCalled();
   });
 });

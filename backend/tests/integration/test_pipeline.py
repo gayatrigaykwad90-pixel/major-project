@@ -34,7 +34,7 @@ def test_resume_upload_extracts_and_cleans_text() -> None:
         assert documents.json()[0]["job"]["extracted_text"] == job["extracted_text"]
 
 
-def test_resume_skill_suggestions_require_review_before_becoming_claimed_evidence() -> None:
+def test_resume_skill_suggestions_require_review_before_becoming_claimed_evidence(reference_data) -> None:
     with TestClient(app) as client:
         account = register(client, email=f"resume-review-{uuid4().hex}@example.com", full_name="Resume Review Student")
         headers = account["headers"]
@@ -46,7 +46,8 @@ def test_resume_skill_suggestions_require_review_before_becoming_claimed_evidenc
         suggestions = client.post("/api/skills/extract", headers=headers,
                                   json={"document_id": document_id})
         assert suggestions.status_code == 200, suggestions.text
-        python = next(row for row in suggestions.json() if row["skill_name"] == "Python")
+        python = next(row for row in suggestions.json() if row["skill_id"] == reference_data["skill_ids"]["Python"])
+        assert python["skill_name"] == "Python"
         assert client.get("/api/skills", headers=headers).json() == []
 
         committed = client.post("/api/skills/commit", headers=headers, json={

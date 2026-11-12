@@ -147,10 +147,15 @@ export default function StudentOnboarding({ initialStep = "education", onProfile
     setBusy(true); setError(""); setNotice(""); setCandidates([]);
     try {
       const document = await uploadResume(file);
+      if (document.job?.status !== "completed") {
+        throw new Error(document.job?.error_message || "The resume could not be read. Try a text-based PDF or DOCX file.");
+      }
       const suggestions = await extractSkills({ document_id: document.id });
       setDocumentId(document.id);
       setCandidates(suggestions.map(candidate => ({ ...candidate, selected: true })));
-      setNotice(`Found ${suggestions.length} skill suggestions. Review them before saving.`);
+      setNotice(suggestions.length
+        ? `Found ${suggestions.length} skill suggestions. Review them before saving.`
+        : "Resume text was read, but no skills matched the catalog. Check that the resume names skills explicitly and that the skill catalog is populated.");
     } catch (requestError) {
       setError(requestError.message || "Resume processing failed. Try another PDF or DOCX file.");
     } finally { setBusy(false); }
@@ -297,6 +302,7 @@ export default function StudentOnboarding({ initialStep = "education", onProfile
           <label>Target career<select value={profile?.target_career_id || ""} onChange={chooseCareer} disabled={busy}>
             <option value="">Select a career</option>{careers.map(career => <option key={career.id} value={career.id}>{career.name}</option>)}
           </select></label>
+          {!loading && careers.length === 0 && <p className="muted" role="alert">No careers are available in this database. Confirm the backend is connected to the expected database and that its career catalog is seeded.</p>}
           {analysisLoading && <p role="status">Analyzing the selected career…</p>}
           {analysisError && <div className="error" role="alert"><p>{analysisError}</p><button type="button" className="secondary" disabled={analysisLoading} onClick={() => runAnalysis(profile.target_career_id)}>Retry analysis</button></div>}
           {analysis && <div className="onboarding-analysis" role="status">

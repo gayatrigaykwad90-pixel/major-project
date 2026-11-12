@@ -709,10 +709,15 @@ function App() {
     setBusy(true); setError(""); setCandidates([]); setNotice("");
     try {
       const result = await uploadResume(file);
+      if (result.job?.status !== "completed") {
+        throw new Error(result.job?.error_message || "The resume could not be read. Try a text-based PDF or DOCX file.");
+      }
       setUploadedDocument(result.id);
       const found = await extractSkills({ document_id: result.id });
       setCandidates(found);
-      setNotice(`Resume processed. Review ${found.length} suggested skills before adding them.`);
+      setNotice(found.length
+        ? `Resume processed. Review ${found.length} suggested skills before adding them.`
+        : "Resume text was read, but no skills matched the catalog. Check that the resume names skills explicitly and that the skill catalog is populated.");
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   async function commitCandidates() {
@@ -1096,5 +1101,4 @@ function AdminAnalytics() {
 export default function RootApp() {
   return <AuthProvider><App /></AuthProvider>;
 }
-
 
