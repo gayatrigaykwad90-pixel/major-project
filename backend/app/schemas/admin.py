@@ -1,5 +1,7 @@
 """Response contracts for placement-admin aggregate analytics."""
 
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -66,3 +68,15 @@ class AdminDashboardResponse(AdminAnalyticsOverviewResponse):
     learning_activity: LearningActivity
     trends: None
     trend_note: str
+
+
+class TeacherAccountResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+    id: int
+    full_name: str
+    email: str
+    created_at: datetime
+    approval_status: str
+    approval_reviewed_at: datetime | None
+    is_active: bool

@@ -147,6 +147,8 @@ def seed_demo_staff(profile_id: int) -> tuple[int, int, int]:
             },
         )
         teacher.password_hash = hash_password(demo_password)
+        if teacher.email_verified_at is None:
+            teacher.email_verified_at = datetime.now(timezone.utc)
         admin = get_or_create(
             db,
             User,

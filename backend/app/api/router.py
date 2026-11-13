@@ -19,6 +19,7 @@ from app.api.routes import (
     skills,
     student_dashboard,
     teacher,
+    teacher_accounts,
     what_if,
 )
 
@@ -45,5 +46,6 @@ for route in (
     enrollment.teacher_router,
     enrollment.admin_router,
     admin.router,
+    teacher_accounts.router,
 ):
     api_router.include_router(route)

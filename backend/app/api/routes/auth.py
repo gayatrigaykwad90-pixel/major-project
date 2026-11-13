@@ -18,6 +18,8 @@ from app.schemas.auth import (
     LoginRequest,
     RegisterRequest,
     RegistrationResponse,
+    TeacherRegisterRequest,
+    TeacherRegistrationResponse,
     TokenResponse,
     VerificationResendRequest,
     VerificationResponse,
@@ -59,6 +61,31 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
             else "Account created. You can now sign in."
         ),
         verification_required=settings.email_verification_required_for_student_login,
+    )
+
+
+@router.post(
+    "/register/teacher",
+    response_model=TeacherRegistrationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def register_teacher(
+    payload: TeacherRegisterRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        auth_service.register_teacher(db, payload.email, payload.password, payload.full_name)
+    except ValueError as exc:
+        if str(exc) == "EMAIL_EXISTS":
+            raise APIError(409, "Email already registered", "EMAIL_EXISTS") from exc
+        raise
+    return TeacherRegistrationResponse(
+        message=(
+            "Teacher registration received. Verify your email; your account is awaiting "
+            "administrator approval before you can sign in."
+        ),
+        verification_required=True,
+        approval_status="pending",
     )
 
 
@@ -109,6 +136,17 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     if not user:
         raise unauthorized("Invalid email or password", "INVALID_CREDENTIALS")
     login_rate_limiter.reset(key)
+    if user.role == "teacher":
+        if user.approval_status == "pending":
+            raise forbidden("Your teacher account is awaiting administrator approval", "TEACHER_APPROVAL_PENDING")
+        if user.approval_status == "rejected":
+            raise forbidden("Your teacher registration was rejected", "TEACHER_REGISTRATION_REJECTED")
+        if not user.is_active:
+            raise forbidden("Your teacher account has been suspended", "ACCOUNT_SUSPENDED")
+        if user.email_verified_at is None:
+            raise forbidden("Verify your institutional email before signing in", "EMAIL_NOT_VERIFIED")
+    elif not user.is_active:
+        raise unauthorized("Invalid email or password", "INVALID_CREDENTIALS")
     if (
         user.role == "student"
         and settings.email_verification_required_for_student_login
@@ -121,4 +159,11 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
 @router.get("/me")
 def me(user: User = Depends(get_current_user)):
     """Identity derived from the session — the client never supplies its own id or role."""
-    return {"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role}
+    return {
+        "id": user.id,
+        "email": user.email,
+        "full_name": user.full_name,
+        "role": user.role,
+        "approval_status": user.approval_status,
+        "is_active": user.is_active,
+    }

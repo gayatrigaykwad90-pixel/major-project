@@ -131,19 +131,34 @@ def test_expired_token_is_rejected_and_resend_replaces_unconsumed_token(isolated
         assert events[-1].last_error == "VerificationCompleted"
 
 
-@pytest.mark.parametrize("role", ["teacher", "placement_admin"])
-def test_unverified_non_student_roles_are_not_blocked_by_student_gate(isolated_sessions, role):
+def test_unverified_placement_admin_is_not_blocked_by_student_gate(isolated_sessions):
     with isolated_sessions() as db:
         user = User(
-            email=f"{role}-{uuid4().hex}@example.test",
+            email=f"placement-admin-{uuid4().hex}@example.test",
             password_hash="unused",
             full_name="Staff User",
-            role=role,
+            role="placement_admin",
         )
         db.add(user)
         db.flush()
-        identity = get_current_user(create_access_token(str(user.id), role), db)
-        assert identity.role == role
+        identity = get_current_user(create_access_token(str(user.id), "placement_admin"), db)
+        assert identity.role == "placement_admin"
+
+
+def test_unverified_teacher_is_blocked_from_teacher_features(isolated_sessions):
+    with isolated_sessions() as db:
+        user = User(
+            email=f"teacher-{uuid4().hex}@example.test",
+            password_hash="unused",
+            full_name="Staff User",
+            role="teacher",
+        )
+        db.add(user)
+        db.flush()
+        with pytest.raises(APIError) as error:
+            get_current_user(create_access_token(str(user.id), "teacher"), db)
+        assert error.value.status_code == 403
+        assert error.value.detail["error_code"] == "EMAIL_NOT_VERIFIED"
 
 
 def test_unverified_student_jwt_is_rejected_by_current_user_dependency(isolated_sessions):

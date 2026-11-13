@@ -4,7 +4,7 @@ import App from "../App";
 import StudentOnboarding from "../components/onboarding/StudentOnboarding";
 
 const api = vi.hoisted(() => ({
-  getMe: vi.fn(), login: vi.fn(), register: vi.fn(), verifyEmail: vi.fn(), resendVerification: vi.fn(), getProfile: vi.fn(), updateProfile: vi.fn(),
+  getMe: vi.fn(), login: vi.fn(), register: vi.fn(), registerTeacher: vi.fn(), verifyEmail: vi.fn(), resendVerification: vi.fn(), getProfile: vi.fn(), updateProfile: vi.fn(),
   getEducation: vi.fn(), saveEducation: vi.fn(), getProjects: vi.fn(), saveProject: vi.fn(),
   uploadResume: vi.fn(), getSkills: vi.fn(), getSkillCatalog: vi.fn(), extractSkills: vi.fn(),
   commitSkills: vi.fn(), claimSkills: vi.fn(), getCareers: vi.fn(), analyzeCareerGap: vi.fn(),
@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("../services/authApi", () => ({
-  getMe: api.getMe, login: api.login, register: api.register,
+  getMe: api.getMe, login: api.login, register: api.register, registerTeacher: api.registerTeacher,
   verifyEmail: api.verifyEmail, resendVerification: api.resendVerification,
 }));
 vi.mock("../services/profileApi", () => ({
@@ -151,6 +151,27 @@ describe("email verification interface", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("If this account needs verification");
     expect(api.resendVerification).toHaveBeenCalledWith("new@example.test");
     expect(localStorage.getItem("edugraph.access_token")).toBeNull();
+  });
+
+  it("submits a separate teacher application and shows the pending approval confirmation", async () => {
+    window.location.hash = "#/register?role=teacher";
+    api.registerTeacher.mockResolvedValue({ approval_status: "pending", verification_required: true });
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Applicant Teacher" } });
+    fireEvent.change(screen.getByLabelText("Institutional email"), { target: { value: "teacher@university.example" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secure-password" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "secure-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("heading", { name: "Teacher registration submitted" })).toBeInTheDocument();
+    expect(screen.getByText(/awaiting administrator approval/i)).toBeInTheDocument();
+    expect(api.registerTeacher).toHaveBeenCalledWith(
+      "teacher@university.example",
+      "secure-password",
+      "Applicant Teacher",
+      "secure-password",
+    );
+    expect(api.register).not.toHaveBeenCalled();
   });
 });
 

@@ -9,6 +9,14 @@ Admin JWT    → GROUP BY career_id / classroom → aggregate analytics only
 Every authenticated account can read its own identity from `GET /auth/me`;
 the `role` field comes from `users.role`, never from a client-supplied value.
 
+Teacher self-registration uses a dedicated endpoint which assigns the
+`teacher` role and `pending` approval state server-side. The persisted state
+must be approved, active, and email-verified in both login and the shared
+authenticated-user dependency before any teacher API can run. Approval and
+suspension endpoints require the persisted `placement_admin` role. Public
+student registration remains student-only; there is no public administrator
+registration path.
+
 The admin path deliberately does not branch into student-detail data. Its SQL
 contract groups by career and returns only aggregate fields, such as student
 count, average readiness, and common missing-skill counts.

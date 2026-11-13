@@ -15,6 +15,7 @@ export function AuthProvider({ children }) {
     token,
     login: async (email, password) => establishSession(await authApi.login(email, password)),
     register: async (email, password, fullName) => authApi.register(email, password, fullName),
+    registerTeacher: authApi.registerTeacher,
     verifyEmail: authApi.verifyEmail,
     resendVerification: authApi.resendVerification,
     logout: endSession,

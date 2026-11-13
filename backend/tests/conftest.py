@@ -21,6 +21,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_TEMP_ROOT / 'tests.db'}"
 os.environ["UPLOAD_DIR"] = str(_TEMP_ROOT / "uploads")
 os.environ["APP_ENV"] = "development"
 os.environ["ALLOW_DEMO_ACCOUNTS"] = "false"
+os.environ["EMAIL_VERIFICATION_REQUIRED_FOR_STUDENT_LOGIN"] = "true"
 os.environ["JWT_SECRET"] = "test-only-secret"
 os.environ["NEO4J_URI"] = "bolt://localhost:1"
 os.environ["NEO4J_PASSWORD"] = "unused"

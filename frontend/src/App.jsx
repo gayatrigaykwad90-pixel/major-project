@@ -149,11 +149,12 @@ function Empty({ children = "Nothing to show yet. Add a career target and your s
 }
 
 function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
-  const { login, register, logout, resendVerification } = useAuth();
-  const [email, setEmail] = useState(""), [password, setPassword] = useState(""), [name, setName] = useState("");
+  const { login, register, registerTeacher, logout, resendVerification } = useAuth();
+  const [email, setEmail] = useState(""), [password, setPassword] = useState(""), [confirmPassword, setConfirmPassword] = useState(""), [name, setName] = useState("");
   const [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [actualRole, setActualRole] = useState(null);
   const [errorCode, setErrorCode] = useState(""), [verificationPending, setVerificationPending] = useState(false);
+  const [registeredRole, setRegisteredRole] = useState("student");
   const [resendBusy, setResendBusy] = useState(false), [resendMessage, setResendMessage] = useState("");
   const isLogin = mode !== "register";
   const authPath = isLogin ? "login" : "register";
@@ -162,14 +163,24 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
   /* Switching mode or role starts the attempt over: a role-mismatch warning
      must not follow the user into the next sign-in. */
   useEffect(() => {
-    setError(""); setErrorCode(""); setActualRole(null); setVerificationPending(false); setResendMessage("");
+    setError(""); setErrorCode(""); setActualRole(null); setVerificationPending(false); setRegisteredRole("student"); setResendMessage("");
   }, [mode, selectedRole]);
 
   async function submit(event) {
     event.preventDefault(); setError(""); setActualRole(null); setBusy(true); onFlow(true);
     try {
       if (!isLogin) {
-        await register(email, password, name);
+        if (selectedRole === "teacher") {
+          if (password !== confirmPassword) {
+            setError("Passwords do not match.");
+            return;
+          }
+          await registerTeacher(email, password, name, confirmPassword);
+          setRegisteredRole("teacher");
+        } else {
+          await register(email, password, name);
+          setRegisteredRole("student");
+        }
         setVerificationPending(true);
         return;
       }
@@ -221,8 +232,9 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
   const form = (
     <form onSubmit={submit} className="stack">
       {!isLogin && <label>Full name<input autoComplete="name" required value={name} onChange={e => setName(e.target.value)} /></label>}
-      <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+      <label>{!isLogin && selectedRole === "teacher" ? "Institutional email" : "Email address"}<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label>Password<input type="password" minLength="8" autoComplete={isLogin ? "current-password" : "new-password"} required value={password} onChange={e => setPassword(e.target.value)} /></label>
+      {!isLogin && selectedRole === "teacher" && <label>Confirm password<input type="password" minLength="8" autoComplete="new-password" required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label>}
       {error && <p className="error" role="alert">{error}</p>}
       {isLogin && errorCode === "EMAIL_NOT_VERIFIED" && (
         <div className="stack">
@@ -258,8 +270,10 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
         <section className="auth-card" aria-live="polite">
           <div className="brand-mark">EG</div>
           <p className="eyebrow">EduGraph · Email verification</p>
-          <h1>Check your email</h1>
-          <p className="muted">We created your student account. Open the verification link sent to {email}; you can sign in after verifying.</p>
+          <h1>{registeredRole === "teacher" ? "Teacher registration submitted" : "Check your email"}</h1>
+          {registeredRole === "teacher"
+            ? <p className="muted">Your teacher account is awaiting administrator approval. Open the verification link sent to {email}; you can sign in after your email is verified and an administrator approves your account.</p>
+            : <p className="muted">We created your student account. Open the verification link sent to {email}; you can sign in after verifying.</p>}
           <button type="button" className="secondary" disabled={resendBusy} onClick={resend}>{resendBusy ? "Please wait…" : "Resend verification email"}</button>
           {resendMessage && <p role="status">{resendMessage}</p>}
           {error && <p className="error" role="alert">{error}</p>}
@@ -269,11 +283,7 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
     );
   }
 
-  /* Registration stays student-only: the API always creates a student account
-     (elevated roles are operator-provisioned), so a teacher/administrator
-     selection gets an explanation instead of a form that could only ever
-     produce a role mismatch. */
-  if (!isLogin && selectedRole && selectedRole !== "student") {
+  if (!isLogin && selectedRole && selectedRole !== "student" && selectedRole !== "teacher") {
     const slug = SLUG_FOR_ROLE[selectedRole];
     return (
       <main className="auth-wrap">
@@ -281,7 +291,7 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
           <div className="brand-mark">EG</div>
           <p className="eyebrow">EduGraph · Skill intelligence</p>
           <h1>Create your {roleLabel} account</h1>
-          <p className="muted">Teacher and administrator accounts are provisioned by your institution — self-registration always creates a student account.</p>
+          <p className="muted">Administrator accounts are provisioned by your institution and cannot be self-registered.</p>
           <div className="stack">
             <button type="button" className="primary" onClick={() => navigate("/register?role=student")}>Create a student account</button>
             <button type="button" className="secondary" onClick={() => navigate(`/login?role=${slug}`)}>I already have an account</button>
@@ -1101,4 +1111,3 @@ function AdminAnalytics() {
 export default function RootApp() {
   return <AuthProvider><App /></AuthProvider>;
 }
-

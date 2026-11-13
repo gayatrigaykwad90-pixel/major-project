@@ -6,7 +6,14 @@
  * suppressed by the API (minimum cohort size 5) and the frontend treats
  * suppressed values as "unavailable", never as zero.
  */
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  approveTeacher,
+  getApprovedTeachers,
+  getPendingTeachers,
+  rejectTeacher,
+  suspendTeacher,
+} from "../../services/teacherAdminApi";
 
 export default function AdminDashboard({ data, greeting }) {
   const d = data || {};
@@ -14,6 +21,47 @@ export default function AdminDashboard({ data, greeting }) {
   const learning = d.learning_activity || {};
 
   const [section, setSection] = useState("overview");
+  const [pendingTeachers, setPendingTeachers] = useState([]);
+  const [approvedTeachers, setApprovedTeachers] = useState([]);
+  const [teachersLoading, setTeachersLoading] = useState(false);
+  const [teacherActionId, setTeacherActionId] = useState(null);
+  const [teacherError, setTeacherError] = useState("");
+  const [teacherNotice, setTeacherNotice] = useState("");
+
+  const loadTeachers = useCallback(async () => {
+    setTeachersLoading(true);
+    setTeacherError("");
+    try {
+      const [pending, approved] = await Promise.all([getPendingTeachers(), getApprovedTeachers()]);
+      setPendingTeachers(pending);
+      setApprovedTeachers(approved);
+    } catch (error) {
+      setTeacherError(error.message || "Could not load teacher accounts.");
+    } finally {
+      setTeachersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (section === "teachers") loadTeachers();
+  }, [section, loadTeachers]);
+
+  async function reviewTeacher(id, action) {
+    setTeacherActionId(id);
+    setTeacherError("");
+    setTeacherNotice("");
+    try {
+      if (action === "approve") await approveTeacher(id);
+      else if (action === "reject") await rejectTeacher(id);
+      else await suspendTeacher(id);
+      setTeacherNotice(action === "approve" ? "Teacher approved." : action === "reject" ? "Teacher registration rejected." : "Teacher account suspended.");
+      await loadTeachers();
+    } catch (error) {
+      setTeacherError(error.message || "Could not update the teacher account.");
+    } finally {
+      setTeacherActionId(null);
+    }
+  }
 
   const stat = (label, value, hint) => (
     <article className="stat-card" key={label}>
@@ -30,6 +78,7 @@ export default function AdminDashboard({ data, greeting }) {
         { id: "careers", label: "Career Readiness" },
         { id: "assessments", label: "Assessment Analytics" },
         { id: "classrooms", label: "Classrooms & Enrollment" },
+        { id: "teachers", label: "Teacher Accounts" },
         { id: "administration", label: "Administration" },
       ].map((item) => (
         <button
@@ -154,6 +203,47 @@ export default function AdminDashboard({ data, greeting }) {
             {stat("Pending enrollment requests", d.pending_enrollment_requests ?? "—")}
           </div>
           <p className="muted">Account provisioning and classroom management are performed through the teacher and admin APIs. Student self-registration is enabled; teacher and administrator accounts are provisioned by an administrator.</p>
+        </section>
+      )}
+
+      {section === "teachers" && (
+        <section className="panel teacher-accounts-section">
+          <h2>Teacher Account Management</h2>
+          <p className="section-intro">Review teacher registrations. Approval and verification are both required before teacher features are available.</p>
+          {teacherError && <p className="error" role="alert">{teacherError}</p>}
+          {teacherNotice && <p className="success" role="status">{teacherNotice}</p>}
+          {teachersLoading && <p role="status">Loading teacher accounts…</p>}
+          {!teachersLoading && !teacherError && (
+            <>
+              <h3>Pending Teacher Registrations</h3>
+              {pendingTeachers.length ? (
+                <div className="list">
+                  {pendingTeachers.map(teacher => (
+                    <article className="list-row" key={teacher.id}>
+                      <div><b>{teacher.full_name}</b><p>{teacher.email}</p><small>Registered {new Date(teacher.created_at).toLocaleString()}</small></div>
+                      <div className="form-actions">
+                        <button type="button" className="primary" disabled={teacherActionId !== null} onClick={() => reviewTeacher(teacher.id, "approve")}>{teacherActionId === teacher.id ? "Updating…" : "Approve"}</button>
+                        <button type="button" className="secondary" disabled={teacherActionId !== null} onClick={() => reviewTeacher(teacher.id, "reject")}>Reject</button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : <p className="muted">No pending teacher registrations.</p>}
+
+              <h3>Approved Teachers</h3>
+              {approvedTeachers.length ? (
+                <div className="list">
+                  {approvedTeachers.map(teacher => (
+                    <article className="list-row" key={teacher.id}>
+                      <div><b>{teacher.full_name}</b><p>{teacher.email}</p><small>{teacher.is_active ? "Active" : "Suspended"} · registered {new Date(teacher.created_at).toLocaleString()}</small></div>
+                      {teacher.is_active && <button type="button" className="secondary" disabled={teacherActionId !== null} onClick={() => reviewTeacher(teacher.id, "suspend")}>{teacherActionId === teacher.id ? "Updating…" : "Suspend"}</button>}
+                    </article>
+                  ))}
+                </div>
+              ) : <p className="muted">No approved teachers.</p>}
+            </>
+          )}
+          {!teachersLoading && <button type="button" className="secondary" onClick={loadTeachers}>Refresh teacher accounts</button>}
         </section>
       )}
     </>

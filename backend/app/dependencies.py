@@ -19,7 +19,18 @@ def get_current_user(
 ) -> User:
     user_id = decode_access_token(token) if token else None
     user = db.get(User, int(user_id)) if user_id else None
-    if not user or not user.is_active:
+    if not user:
+        raise unauthorized()
+    if user.role == "teacher":
+        if user.approval_status == "pending":
+            raise forbidden("Your teacher account is awaiting administrator approval", "TEACHER_APPROVAL_PENDING")
+        if user.approval_status == "rejected":
+            raise forbidden("Your teacher registration was rejected", "TEACHER_REGISTRATION_REJECTED")
+        if not user.is_active:
+            raise forbidden("Your teacher account has been suspended", "ACCOUNT_SUSPENDED")
+        if user.email_verified_at is None:
+            raise forbidden("Verify your institutional email before using teacher features", "EMAIL_NOT_VERIFIED")
+    elif not user.is_active:
         raise unauthorized()
     if (
         user.role == "student"

@@ -91,9 +91,36 @@ def register(db: Session, email: str, password: str, full_name: str) -> User:
     return user
 
 
+def register_teacher(db: Session, email: str, password: str, full_name: str) -> User:
+    """Create a pending teacher and queue verification without issuing a session."""
+    normalized_email = email.strip().lower()
+    if db.scalar(select(User).where(User.email == normalized_email)):
+        raise ValueError("EMAIL_EXISTS")
+    user = User(
+        email=normalized_email,
+        password_hash=hash_password(password),
+        full_name=full_name.strip(),
+        role="teacher",
+        approval_status="pending",
+    )
+    try:
+        db.add(user)
+        db.flush()
+        _verification_message(db, user, datetime.now(timezone.utc))
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ValueError("EMAIL_EXISTS") from exc
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(user)
+    return user
+
+
 def login(db: Session, email: str, password: str) -> User | None:
     user = db.scalar(select(User).where(User.email == email.strip().lower()))
-    return user if user and user.is_active and verify_password(password, user.password_hash) else None
+    return user if user and verify_password(password, user.password_hash) else None
 
 
 def verify_email(db: Session, raw_token: str) -> bool:
@@ -115,7 +142,7 @@ def verify_email(db: Session, raw_token: str) -> bool:
             return False
         result = db.execute(
             update(User)
-            .where(User.id == user_id, User.role == "student")
+            .where(User.id == user_id, User.role.in_(("student", "teacher")))
             .values(email_verified_at=now)
         )
         if result.rowcount != 1:
@@ -149,7 +176,7 @@ def resend_verification(db: Session, email: str) -> None:
         .where(User.email == email.strip().lower())
         .with_for_update()
     )
-    if not user or user.role != "student" or user.email_verified_at is not None:
+    if not user or user.role not in {"student", "teacher"} or user.email_verified_at is not None:
         return
     now = datetime.now(timezone.utc)
     try:

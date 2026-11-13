@@ -178,9 +178,8 @@ def test_duplicate_registration_uses_error_envelope(client):
     assert duplicate.json()["error_code"] == "EMAIL_EXISTS"
 
 
-@pytest.mark.parametrize("account_fixture", ["teacher", "admin"])
-def test_unverified_staff_roles_remain_usable(client, request, account_fixture):
-    account = request.getfixturevalue(account_fixture)
+def test_unverified_teacher_is_blocked_but_unverified_admin_remains_usable(client, teacher, admin):
+    account = teacher
     with SessionLocal() as db:
         user = db.scalar(select(User).where(User.email == account["email"]))
         user.email_verified_at = None
@@ -188,9 +187,9 @@ def test_unverified_staff_roles_remain_usable(client, request, account_fixture):
     signed_in = client.post("/api/auth/login", json={
         "email": account["email"], "password": "secure-password",
     })
-    assert signed_in.status_code == 200
-    me = client.get("/api/auth/me", headers={
-        "Authorization": f"Bearer {signed_in.json()['access_token']}"
+    assert signed_in.status_code == 403
+    assert signed_in.json()["error_code"] == "EMAIL_NOT_VERIFIED"
+    admin_login = client.post("/api/auth/login", json={
+        "email": admin["email"], "password": "secure-password",
     })
-    assert me.status_code == 200
-    assert me.json()["role"] in {"teacher", "placement_admin"}
+    assert admin_login.status_code == 200

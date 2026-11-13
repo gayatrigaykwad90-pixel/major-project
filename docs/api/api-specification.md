@@ -16,17 +16,25 @@ The endpoint table below is maintained alongside the FastAPI route dependencies.
 - **Obtain a token:** `POST /api/auth/login` → `200` (`TokenResponse`).
 - **Register:** `POST /api/auth/register` creates a student account and queues a
   verification email; it returns `RegistrationResponse`, never a session token.
+- **Teacher application:** `POST /api/auth/register/teacher` creates a pending
+  teacher account, queues the same single-use email verification flow, and
+  returns `TeacherRegistrationResponse`. Teacher API access requires both
+  email verification and administrator approval. Registration never accepts
+  an effective role or creates an administrator.
 - **Verify:** `POST /api/auth/verify-email` with `{"token": "..."}` consumes a
   live single-use link. `POST /api/auth/resend-verification` with an email
   returns the same `202` response whether the address exists or not.
 - Student login and authenticated student API calls require persisted
-  `users.email_verified_at`; teacher and administrator accounts are unaffected.
+  `users.email_verified_at`. Teachers must be verified, approved, and active;
+  pending, rejected, and suspended teacher accounts are blocked at login and
+  on every authenticated teacher request.
 - **Identity:** `GET /api/auth/me` derives the caller from the token —
   `{ "id", "email", "full_name", "role" }`. Clients never supply their own
   id or role.
-- Registering always creates a `student` account. Teacher and
-  `placement_admin` roles are assigned by an operator; clients cannot
-  self-assign privileges.
+- `POST /api/auth/register` always creates a `student` account.
+  `POST /api/auth/register/teacher` is the only public teacher application
+  path and always creates a pending `teacher`; clients cannot self-assign
+  `placement_admin`.
 - An expired, tampered, or unknown token answers `401 INVALID_TOKEN`
   (also for tokens whose `exp` is in the past). The web client reacts to any
   `401` on an authenticated call by ending the session (auto-logout).
@@ -92,10 +100,16 @@ or the required role. Request/response columns name the Pydantic schema
 | `GET /api/admin/analytics/careers` | placement_admin | `-` | `-` | 200 |
 | `GET /api/admin/analytics/classrooms` | placement_admin | `-` | `-` | 200 |
 | `GET /api/admin/analytics/overview` | placement_admin | `-` | `-` | 200 |
+| `GET /api/admin/teachers/approved` | placement_admin | `-` | `list[TeacherAccountResponse]` | 200 |
+| `GET /api/admin/teachers/pending` | placement_admin | `-` | `list[TeacherAccountResponse]` | 200 |
+| `POST /api/admin/teachers/{user_id}/approve` | placement_admin | `-` | `TeacherAccountResponse` | 200 |
+| `POST /api/admin/teachers/{user_id}/reject` | placement_admin | `-` | `TeacherAccountResponse` | 200 |
+| `POST /api/admin/teachers/{user_id}/suspend` | placement_admin | `-` | `TeacherAccountResponse` | 200 |
 | `POST /api/ai/coach` | student | `CoachRequest` | `CoachResponse` | 200 |
 | `POST /api/auth/login` | public | `LoginRequest` | `TokenResponse` | 200 |
 | `GET /api/auth/me` | authenticated | `-` | `-` | 200 |
 | `POST /api/auth/register` | public | `RegisterRequest` | `RegistrationResponse` | 201 |
+| `POST /api/auth/register/teacher` | public | `TeacherRegisterRequest` | `TeacherRegistrationResponse` | 201 |
 | `POST /api/auth/resend-verification` | public | `VerificationResendRequest` | `VerificationResponse` | 202 |
 | `POST /api/auth/verify-email` | public | `EmailVerificationRequest` | `VerificationResponse` | 200 |
 | `GET /api/assessments` | student | `-` | `list[dict]` | 200 |
@@ -249,6 +263,10 @@ or the required role. Request/response columns name the Pydantic schema
 POST /api/auth/register
 { "email": "student@example.com", "password": "choose-a-password", "full_name": "Ada Lovelace" }
 201 { "message": "Account created. Check your email to verify it.", "verification_required": true }
+
+POST /api/auth/register/teacher
+{ "email": "teacher@university.example", "password": "choose-a-password", "confirm_password": "choose-a-password", "full_name": "Grace Hopper" }
+201 { "message": "Teacher registration received. Verify your email; your account is awaiting administrator approval before you can sign in.", "verification_required": true, "approval_status": "pending" }
 
 POST /api/auth/verify-email
 { "token": "one-time-link-token" }
