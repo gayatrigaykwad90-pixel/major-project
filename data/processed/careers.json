@@ -1,27 +1,92 @@
 [
   {
-    "description": "Starter Backend Engineer profile",
+    "description": "Server-side services, APIs, and databases.",
     "id": 1,
     "name": "Backend Engineer"
   },
   {
-    "description": "Starter Frontend Engineer profile",
+    "description": "User interfaces and browser applications.",
     "id": 2,
     "name": "Frontend Engineer"
   },
   {
-    "description": "Starter Data Analyst profile",
+    "description": "Dashboards, reporting, and business insight.",
     "id": 3,
     "name": "Data Analyst"
   },
   {
-    "description": "Starter Machine Learning Engineer profile",
+    "description": "Production ML systems and model operations.",
     "id": 4,
     "name": "Machine Learning Engineer"
   },
   {
-    "description": "Starter DevOps Engineer profile",
+    "description": "Automation, containers, and delivery pipelines.",
     "id": 5,
     "name": "DevOps Engineer"
+  },
+  {
+    "description": "End-to-end web features across the stack.",
+    "id": 6,
+    "name": "Full-Stack Developer"
+  },
+  {
+    "description": "Pipelines and warehouses that move data at scale.",
+    "id": 7,
+    "name": "Data Engineer"
+  },
+  {
+    "description": "Statistical modelling and predictive analysis.",
+    "id": 8,
+    "name": "Data Scientist"
+  },
+  {
+    "description": "Cloud infrastructure, cost, and reliability.",
+    "id": 9,
+    "name": "Cloud Engineer"
+  },
+  {
+    "description": "Reliability, observability, and incident handling.",
+    "id": 10,
+    "name": "Site Reliability Engineer"
+  },
+  {
+    "description": "Threat detection, response, and hardening.",
+    "id": 11,
+    "name": "Security Analyst"
+  },
+  {
+    "description": "Language understanding and generation systems.",
+    "id": 12,
+    "name": "NLP Engineer"
+  },
+  {
+    "description": "Image and video understanding systems.",
+    "id": 13,
+    "name": "Computer Vision Engineer"
+  },
+  {
+    "description": "Automated testing and release confidence.",
+    "id": 14,
+    "name": "QA Automation Engineer"
+  },
+  {
+    "description": "Database performance, integrity, and backup.",
+    "id": 15,
+    "name": "Database Administrator"
+  },
+  {
+    "description": "System blueprints and technical decision-making.",
+    "id": 16,
+    "name": "Solutions Architect"
+  },
+  {
+    "description": "Modelling and transforming analytics data.",
+    "id": 17,
+    "name": "Analytics Engineer"
+  },
+  {
+    "description": "KPIs, reports, and decision support.",
+    "id": 18,
+    "name": "Business Intelligence Analyst"
   }
 ]

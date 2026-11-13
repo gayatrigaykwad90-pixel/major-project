@@ -91,6 +91,9 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Prepare browser test stack (best effort)
+        env:
+          ALLOW_DEMO_ACCOUNTS: "true"
+          DEMO_SEED_PASSWORD: demo-password
         run: |
           python -m alembic upgrade head
           python -m scripts.seed_database

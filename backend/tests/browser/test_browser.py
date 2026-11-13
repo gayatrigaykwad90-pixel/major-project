@@ -330,7 +330,10 @@ def verify_student(log, sid):
     nav = nav_labels(sid)
     log.check(
         "student: navigation is the student set",
-        nav == ["Dashboard", "Skills", "Careers", "Skill Gap", "Learning Path", "AI Coach", "Assessments"],
+        nav == [
+            "Dashboard", "Skills", "Careers", "Skill Gap", "Learning Path",
+            "AI Coach", "Classrooms", "Assessments",
+        ],
         str(nav),
     )
     log.check("student: no staff nav items", "Students" not in nav and "Analytics" not in nav)
@@ -389,7 +392,7 @@ def verify_teacher(log, sid):
     nav = nav_labels(sid)
     log.check(
         "teacher: navigation includes dashboard, students, and assessments",
-        nav == ["Dashboard", "Students", "Assessments"],
+        nav == ["Dashboard", "Students", "Enrollment requests", "Assessments"],
         str(nav),
     )
     eye = eyebrow(sid)
@@ -443,11 +446,7 @@ def verify_admin(log, sid):
     body = body_text(sid)
     log.check(
         "admin: institution view renders",
-        "Organization level aggregates across the program." in body,
-    )
-    log.check(
-        "admin: aggregate career dashboard from backend",
-        "Career readiness aggregates" in body,
+        "Organization-level aggregates across the program." in body,
     )
     stats = js(
         sid,
@@ -457,16 +456,31 @@ def verify_admin(log, sid):
     joined = " | ".join(stats)
     log.check(
         "admin: aggregate stats show students, teachers, classrooms",
-        any("Student" in s for s in stats)
-        and any("Teacher" in s for s in stats)
-        and any("Classroom" in s for s in stats),
+        any("student" in s.lower() for s in stats)
+        and any("teacher" in s.lower() for s in stats)
+        and any("classroom" in s.lower() for s in stats),
         joined,
+    )
+    student_stat = next((s for s in stats if "student" in s.lower()), "")
+    log.check(
+        "admin: small student cohort count is suppressed",
+        "Suppressed for privacy" in student_stat,
+        student_stat,
     )
     log.check(
         "admin: scope stays aggregate — no student names on dashboard", "Rahul Sharma" not in body
     )
     shot(sid, "admin_dashboard")
     check_refresh(log, sid, "admin")
+    log.check("admin: opens Career Readiness section", click_button(sid, "Career Readiness"))
+    wait_for(sid, "return document.body.innerText.includes('Career Readiness and Skill Gaps')")
+    body = body_text(sid)
+    log.check(
+        "admin: career aggregates respect the small-cohort threshold",
+        "Cohorts below five students are suppressed." in body
+        and "No career cohorts meet the minimum privacy threshold." in body,
+    )
+    log.check("admin: career aggregates contain no student names", "Rahul Sharma" not in body)
     log.check("admin: opens Analytics section", click_button(sid, "Analytics"))
     wait_for(
         sid, "return document.body.innerText.includes('Career readiness analytics')", timeout=10
