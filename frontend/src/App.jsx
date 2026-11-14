@@ -999,7 +999,7 @@ function App() {
         {role === "teacher" && section === "Teacher assessments" && <TeacherAssessments onRefresh={refresh}/>}
         {role === "teacher" && section === "Enrollment requests" && <EnrollmentPanel mode="teacher" />}
 
-        {role === "placement_admin" && section === "Admin dashboard" && <AdminDashboard data={staffDashboard} greeting={staffGreeting}/>}
+        {role === "placement_admin" && section === "Admin dashboard" && <AdminDashboard data={staffDashboard} greeting={staffGreeting} apiState={apiState}/>}
 
         {role === "placement_admin" && section === "Admin analytics" && (
           <Panel title="Career readiness analytics" intro="Aggregate, career-level figures — never individual student records.">

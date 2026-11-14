@@ -1,0 +1,503 @@
+.admin-dashboard {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.admin-section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.admin-section-button {
+  min-height: 38px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.admin-section-button:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.admin-section-button:hover:not(.is-active) {
+  border-color: var(--line);
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.admin-section-button.is-active {
+  background: var(--teal-soft);
+  color: var(--teal-dark);
+}
+
+.admin-overview {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.admin-welcome {
+  padding: var(--sp-1) 0;
+}
+
+.admin-welcome h2 {
+  margin-bottom: var(--sp-2);
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 800;
+}
+
+.admin-welcome > p:last-child {
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+
+.admin-section-panel,
+.admin-pending {
+  min-width: 0;
+}
+
+.admin-pending {
+  margin: 0;
+}
+
+.admin-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+
+.admin-section-heading h2,
+.admin-section-heading h3,
+.admin-insight-panel h3 {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.admin-section-heading .eyebrow,
+.admin-welcome .eyebrow,
+.admin-insight-panel .eyebrow {
+  margin-bottom: var(--sp-1);
+}
+
+.admin-privacy-note {
+  max-width: 46ch;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.admin-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.admin-action-card {
+  display: flex;
+  min-width: 0;
+  min-height: 128px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-sunken);
+}
+
+.admin-action-label {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.admin-action-value {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.admin-action-card p {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.admin-action-card .secondary {
+  margin-top: auto;
+}
+
+.admin-kpis {
+  min-width: 0;
+}
+
+.admin-kpis > .admin-section-heading {
+  align-items: flex-end;
+}
+
+.admin-stat-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+}
+
+.admin-stat-card {
+  min-width: 0;
+  min-height: 132px;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  cursor: default;
+  border-top: 1px solid var(--teal);
+}
+
+.admin-stat-card:hover {
+  border-color: var(--line);
+  box-shadow: var(--shadow-xs);
+}
+
+.admin-stat-card .stat-label {
+  min-height: 2.7em;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  letter-spacing: .06em;
+}
+
+.admin-stat-card .stat-value {
+  overflow-wrap: anywhere;
+  font-size: clamp(19px, 2vw, 26px);
+}
+
+.admin-stat-card .stat-value.is-message {
+  color: var(--ink-2);
+  font-size: var(--fs-md);
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+.admin-stat-card .stat-hint {
+  margin-top: auto;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+.admin-overview-insights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.admin-insight-panel {
+  min-width: 0;
+  margin: 0;
+}
+
+.admin-insight-panel h3 {
+  margin-bottom: var(--sp-3);
+}
+
+.admin-summary-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-summary-row span {
+  color: var(--muted);
+  font-size: var(--fs-base);
+}
+
+.admin-summary-row strong {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  text-align: right;
+}
+
+.admin-insight-panel > p:not(.eyebrow) {
+  margin-top: var(--sp-3);
+  color: var(--ink-2);
+  font-size: var(--fs-base);
+}
+
+.admin-insight-panel .admin-privacy-note {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.admin-career-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.admin-career-card {
+  min-height: 0;
+  cursor: default;
+}
+
+.admin-career-card:hover {
+  border-color: var(--line);
+  box-shadow: var(--shadow-xs);
+  transform: none;
+}
+
+.admin-career-card > h3 {
+  margin: 0 0 var(--sp-4);
+  font-size: var(--fs-lg);
+}
+
+.admin-career-metrics {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-career-metrics > div {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.admin-career-metrics span,
+.admin-skill-groups h4 {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.admin-career-metrics strong {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+}
+
+.admin-skill-groups {
+  width: 100%;
+  padding-top: var(--sp-3);
+}
+
+.admin-skill-groups h4 {
+  margin-bottom: var(--sp-2);
+}
+
+.admin-skill-list,
+.admin-gap-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-skill-list li,
+.admin-gap-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-skill-list li:last-child,
+.admin-gap-row:last-child {
+  border-bottom: 0;
+}
+
+.admin-skill-list li span,
+.admin-gap-row b {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-base);
+  overflow-wrap: anywhere;
+}
+
+.admin-skill-list li strong,
+.admin-gap-row span {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.admin-detail-panel {
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+
+.admin-detail-panel .admin-section-heading {
+  margin-bottom: var(--sp-2);
+}
+
+.admin-detail-panel .admin-section-heading h3,
+.admin-enrollment-note h3,
+.admin-teacher-group h3 {
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+.admin-empty-state {
+  padding: var(--sp-4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-sunken);
+  color: var(--muted);
+  font-size: var(--fs-base);
+}
+
+.admin-enrollment-note {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-sunken);
+}
+
+.admin-enrollment-note p {
+  color: var(--muted);
+  font-size: var(--fs-base);
+}
+
+.admin-teacher-group + .admin-teacher-group {
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--line);
+}
+
+.admin-teacher-group > .admin-section-heading {
+  align-items: center;
+  margin-bottom: var(--sp-2);
+}
+
+.admin-teacher-list {
+  border-top: 1px solid var(--line);
+}
+
+.admin-teacher-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-4) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-teacher-details {
+  display: grid;
+  min-width: 0;
+  gap: var(--sp-1);
+}
+
+.admin-teacher-details b {
+  font-size: var(--fs-base);
+}
+
+.admin-teacher-details > span {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.admin-teacher-details small {
+  color: var(--muted);
+}
+
+.admin-teacher-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 1100px) {
+  .admin-stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .admin-career-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-section-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-section-button {
+    text-align: left;
+  }
+
+  .admin-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-overview-insights,
+  .admin-action-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-career-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-kpis > .admin-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-section-nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-section-button {
+    width: 100%;
+  }
+
+  .admin-stat-grid,
+  .admin-assessment-grid,
+  .admin-classroom-grid,
+  .admin-administration-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-stat-card {
+    min-height: 112px;
+  }
+
+  .admin-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-teacher-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-teacher-actions {
+    flex-wrap: wrap;
+  }
+}

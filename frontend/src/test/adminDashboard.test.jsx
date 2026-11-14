@@ -40,6 +40,36 @@ beforeEach(() => {
 });
 
 describe("admin teacher account management", () => {
+  it("shows loading, insufficient-data, and no-activity states distinctly", () => {
+    const { rerender } = render(<AdminDashboard data={null} greeting="Hello" apiState="checking" />);
+    expect(screen.getAllByText("Loading…").length).toBeGreaterThan(0);
+    expect(screen.getByText("Loading learning activity…")).toBeInTheDocument();
+
+    rerender(<AdminDashboard
+      data={{
+        total_students: null,
+        pending_enrollment_requests: 0,
+        assessment_summary: { graded_student_count: null, average_percentage: null },
+        learning_activity: { students_with_activity: null },
+      }}
+      greeting="Hello"
+    />);
+    expect(screen.getAllByText("Not enough data yet").length).toBeGreaterThan(0);
+    expect(screen.queryByText("No learning activity recorded yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Suppressed for privacy")).not.toBeInTheDocument();
+
+    rerender(<AdminDashboard
+      data={{
+        total_students: null,
+        pending_enrollment_requests: 0,
+        assessment_summary: { graded_student_count: null, average_percentage: null },
+        learning_activity: { students_with_activity: 0 },
+      }}
+      greeting="Hello"
+    />);
+    expect(screen.getAllByText(/No learning activity recorded yet/).length).toBeGreaterThan(0);
+  });
+
   it("lists teacher details and supports approve, reject, and suspend actions", async () => {
     render(<AdminDashboard data={{}} greeting="Hello" />);
     fireEvent.click(screen.getByRole("button", { name: "Teacher Accounts" }));
