@@ -221,6 +221,23 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   margin-bottom: var(--sp-4);
 }
 
+/* Responsive: 3 columns on tablets, 1 column on mobile */
+@media (max-width: 1024px) {
+  .stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 768px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 375px) {
+  .stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .stat-card {
   display: flex;
   flex-direction: column;
@@ -1489,6 +1506,15 @@ select {
   }
 }
 @media (max-width: 680px) {
+  .dashboard-greeting-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-3);
+  }
+  .dashboard-header-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
   .dashboard-shortcuts-grid {
     grid-template-columns: 1fr;
   }
@@ -2042,14 +2068,14 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
   box-shadow: var(--shadow-md);
 }
 
-/* University ribbon */
-.landing-partner-ribbon {
+/* Product feature ribbon */
+.landing-feature-ribbon {
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--navy);
   padding: var(--sp-6) clamp(16px, 4vw, 32px);
 }
-.partner-ribbon-inner {
+.feature-ribbon-inner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2058,20 +2084,7 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
   max-width: 1180px;
   margin: 0 auto;
 }
-.partner-logo { color: var(--line-strong); font-size: var(--fs-md); font-weight: 700; letter-spacing: -.01em; }
-
-/* Navy stats band */
-.landing-navy-stats { background: var(--navy); padding: var(--sp-7) clamp(16px, 4vw, 32px); }
-.navy-stats-inner {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--sp-6);
-  max-width: 1180px;
-  margin: 0 auto;
-  text-align: center;
-}
-.navy-stat-item strong { display: block; color: #fff; font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 800; }
-.navy-stat-item span { display: block; margin-top: 3px; color: rgba(255, 255, 255, .5); font-size: var(--fs-md); }
+.feature-ribbon-item { color: rgba(255, 255, 255, .8); font-size: var(--fs-md); font-weight: 700; letter-spacing: -.01em; }
 
 /* Shared landing section shell */
 .landing-section { max-width: 1180px; margin: 0 auto; padding: clamp(48px, 7vw, 84px) clamp(16px, 4vw, 32px); }
@@ -2121,18 +2134,8 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
   background: var(--paper);
 }
 .recommended-header { margin-bottom: var(--sp-4); }
-.recommended-list { display: grid; }
-.recommended-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-3) 0;
-  border-bottom: 1px solid var(--line);
-}
-.recommended-item:last-child { border-bottom: 0; }
-.recommended-item-info h4 { font-size: var(--fs-sm); font-weight: 600; }
-.recommended-item-info p { margin-top: 2px; color: var(--muted); font-size: var(--fs-xs); }
+.recommended-card-title { font-size: var(--fs-lg); font-weight: 700; }
+.recommended-card-copy { margin-top: var(--sp-2); color: var(--muted); font-size: var(--fs-md); line-height: 1.55; }
 
 /* How-it-works cards */
 .landing-how-section { background: var(--paper); max-width: none; }
@@ -2185,10 +2188,6 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
 .auth-aside-brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; }
 .auth-aside-brand .brand-mark { background: transparent; border: 1px solid rgba(255, 255, 255, .25); }
 .auth-aside-quote { color: rgba(255, 255, 255, .9); font-size: var(--fs-xl); font-weight: 400; line-height: 1.5; }
-.auth-aside-person { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-5); }
-.auth-aside-person .avatar { background: var(--teal); color: #fff; }
-.auth-aside-person p { color: #fff; font-size: var(--fs-md); font-weight: 500; }
-.auth-aside-person small { display: block; color: rgba(255, 255, 255, .4); font-size: var(--fs-sm); }
 .auth-aside-foot { color: rgba(255, 255, 255, .3); font-size: var(--fs-sm); }
 .auth-form-pane { display: grid; place-items: center; padding: var(--sp-7) var(--sp-5); }
 .auth-form-inner { width: min(100%, 380px); }
@@ -2206,7 +2205,6 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
   .landing-hero-preview { justify-self: start; }
   .process-grid { grid-template-columns: 1fr; }
   .how-cards-grid { grid-template-columns: 1fr; }
-  .navy-stats-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .auth-split { grid-template-columns: 1fr; }
   .auth-aside { display: none; }
 }
@@ -2238,7 +2236,6 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
 .hero-gauge-wrap { flex: none; }
 .hero-card-info h3 { font-size: var(--fs-md); font-weight: 700; }
 .hero-target-role { margin-top: 3px; color: var(--muted); font-size: var(--fs-sm); }
-.hero-at-company { color: var(--ink-2); font-weight: 600; }
 .hero-gaps-badge { margin-top: var(--sp-2); display: inline-block; }
 
 .hero-skill-bars { display: grid; gap: var(--sp-3); margin-top: var(--sp-5); }
@@ -2251,7 +2248,7 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
   padding-top: var(--sp-3);
   border-top: 1px solid var(--line);
 }
-.hero-delta { color: var(--sage); font-size: var(--fs-sm); font-weight: 600; }
+.hero-card-disclaimer { color: var(--muted); font-size: var(--fs-sm); }
 
 .gauge-score-wrap { display: flex; align-items: baseline; gap: 1px; }
 .gauge-score-value { font-size: var(--fs-2xl); font-weight: 800; color: var(--ink); line-height: 1; }

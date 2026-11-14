@@ -130,10 +130,12 @@ describe("email verification interface", () => {
 
   it("verifies the token from the link without establishing a session", async () => {
     window.location.hash = "#/verify-email?token=opaque-test-token";
-    api.verifyEmail.mockResolvedValue({ message: "Email verified. You can now sign in." });
+    api.verifyEmail.mockResolvedValue({ message: "Email verified. Only active and approved accounts can sign in." });
     render(<App />);
+    expect(screen.getByText("Confirm your email address to continue.")).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Verify email" }));
     expect(await screen.findByRole("heading", { name: "Email verified" })).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Only active and approved accounts can sign in");
     expect(api.verifyEmail).toHaveBeenCalledWith("opaque-test-token");
     expect(localStorage.getItem("edugraph.access_token")).toBeNull();
   });
@@ -172,6 +174,10 @@ describe("email verification interface", () => {
       "secure-password",
     );
     expect(api.register).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Go to sign in" }));
+    expect(window.location.hash).toContain("/login?role=teacher");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Teacher" })).toHaveAttribute("aria-pressed", "true"));
   });
 });
 

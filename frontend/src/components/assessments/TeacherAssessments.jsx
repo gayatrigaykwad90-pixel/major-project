@@ -146,7 +146,7 @@ function CreateAssessmentForm({ onCreated, onError }) {
         <label>Classroom
           <select required value={form.classroom_id} onChange={e => set("classroom_id", e.target.value)}>
             <option value="">Choose…</option>
-            {rooms.map(room => <option key={room.classroom_id} value={room.classroom_id}>{room.name} ({room.student_count} students)</option>)}
+            {rooms.map(room => <option key={room.classroom_id} value={room.classroom_id}>{room.name} ({room.student_count} {room.student_count === 1 ? "student" : "students"})</option>)}
           </select>
         </label>
       </div>

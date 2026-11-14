@@ -277,7 +277,7 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
           <button type="button" className="secondary" disabled={resendBusy} onClick={resend}>{resendBusy ? "Please wait…" : "Resend verification email"}</button>
           {resendMessage && <p role="status">{resendMessage}</p>}
           {error && <p className="error" role="alert">{error}</p>}
-          <p className="auth-switch"><button type="button" onClick={() => navigate("/login?role=student")}>Go to sign in</button></p>
+          <p className="auth-switch"><button type="button" onClick={() => navigate(`/login?role=${SLUG_FOR_ROLE[registeredRole]}`)}>Go to sign in</button></p>
         </section>
       </main>
     );
@@ -292,8 +292,9 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
           <p className="eyebrow">EduGraph · Skill intelligence</p>
           <h1>Create your {roleLabel} account</h1>
           <p className="muted">Administrator accounts are provisioned by your institution and cannot be self-registered.</p>
+          <button type="button" className="secondary" onClick={() => navigate("/login?role=placement_admin")}>Go to administrator login</button>
           <div className="stack">
-            <button type="button" className="primary" onClick={() => navigate("/register?role=student")}>Create a student account</button>
+            <button type="button" className="primary" onClick={() => navigate("/register?role=student")}>Go to student registration</button>
             <button type="button" className="secondary" onClick={() => navigate(`/login?role=${slug}`)}>I already have an account</button>
           </div>
           <p className="auth-switch">Or <button type="button" onClick={() => navigate("/choose-role?mode=register")}>pick a different role</button> · <button type="button" onClick={onBack}>Back to home</button></p>
@@ -326,16 +327,9 @@ function AuthScreen({ mode, selectedRole, onVerified, onFlow, onBack }) {
           <span className="brand-name">EduGraph</span>
         </button>
         <div>
-          <blockquote className="auth-aside-quote">
-            &quot;EduGraph showed me exactly which skills I needed to land my first ML role. The gap analysis was eye-opening.&quot;
-          </blockquote>
-          <div className="auth-aside-person">
-            <span className="avatar" aria-hidden="true">AS</span>
-            <div>
-              <p>Aisha Singh</p>
-              <small>ML Engineer, Google · Class of &apos;24</small>
-            </div>
-          </div>
+          <p className="auth-aside-quote">
+            Connect your evidence, skills, and career goals in one learning workspace.
+          </p>
         </div>
         <p className="auth-aside-foot">© 2026 EduGraph</p>
       </aside>
@@ -366,7 +360,7 @@ function VerifyEmailScreen({ token }) {
     setBusy(true); setStatus("loading"); setMessage("");
     try {
       const result = await verifyEmail(token);
-      setStatus("success"); setMessage(result.message || "Email verified. You can now sign in.");
+      setStatus("success"); setMessage(result.message || "Email verified. Only active and approved accounts can sign in.");
     } catch (error) {
       setStatus("error"); setMessage(error.message || "This verification link is invalid or expired.");
     } finally { setBusy(false); }
@@ -388,7 +382,7 @@ function VerifyEmailScreen({ token }) {
         <div className="brand-mark">EG</div>
         <p className="eyebrow">EduGraph · Email verification</p>
         <h1>{status === "success" ? "Email verified" : "Verify your email"}</h1>
-        {token && status === "idle" && <p className="muted">Confirm your email address to enable your student account.</p>}
+        {token && status === "idle" && <p className="muted">Confirm your email address to continue.</p>}
         {status === "loading" && <p className="muted">Please wait…</p>}
         {message && <p className={status === "error" ? "error" : "muted"} role={status === "error" ? "alert" : "status"}>{message}</p>}
         {token && status !== "success" && <button type="button" className="primary" disabled={busy} onClick={verify}>{busy ? "Please wait…" : "Verify email"}</button>}
@@ -407,7 +401,7 @@ function VerifyEmailScreen({ token }) {
 /* Logged-out flow, URL-driven: `/` is the Figma Home page (the front door),
    `#/choose-role` is the Student / Teacher / Administrator selection every
    landing CTA funnels through, and `#/login` / `#/register` open the auth
-   screen pre-labelled with the chosen role. Explore demo opens sign-in too,
+   screen pre-labelled with the chosen role. Log-in CTAs open sign-in too,
    because every workspace call is authenticated — there is no anonymous mode. */
 function LoggedOut({ route, onVerified, onFlow }) {
   const view = route.path[0] || "";
@@ -440,7 +434,7 @@ function LoggedOut({ route, onVerified, onFlow }) {
           </div>
         </div>
       </header>
-      <LandingPage onAuthAction={openRoles} onExploreDemo={() => openRoles("login")} />
+      <LandingPage onAuthAction={openRoles} onLogin={() => openRoles("login")} />
       <Footer onNavigate={() => openRoles("login")} />
     </div>
   );

@@ -9,11 +9,13 @@ import { humanize } from "../../utils/formatters";
  */
 export default function ReadinessCard({ readiness, careerName, skills = [], progress = [] }) {
   const score = readiness?.score;
-  const measured = typeof score === "number";
-  const gaps = (readiness?.gaps || []).filter(gap => gap.bucket !== "strong");
+  const measured = typeof score === "number" && readiness?.status !== "not_enough_evidence";
+  const gaps = measured
+    ? (readiness?.gaps || []).filter(gap => gap.bucket !== "strong")
+    : null;
   const coursesDone = progress.filter(row => row.status === "completed").length;
   const tone = !measured ? "warn" : score >= 75 ? "good" : score >= 50 ? "warn" : "low";
-  const status = measured ? humanize(readiness?.status || "not_enough_evidence") : "Awaiting evidence";
+  const status = readiness?.status ? humanize(readiness.status) : "Awaiting evidence";
 
   return (
     <section className="readiness-summary-card">
@@ -40,7 +42,7 @@ export default function ReadinessCard({ readiness, careerName, skills = [], prog
 
       <div className="readiness-metrics-row">
         <div className="metric-col"><strong>{skills.length}</strong><span>Skills mapped</span></div>
-        <div className="metric-col"><strong>{gaps.length}</strong><span>Gaps found</span></div>
+        <div className="metric-col"><strong>{gaps === null ? "—" : gaps.length}</strong><span>Gaps found</span></div>
         <div className="metric-col"><strong>{coursesDone}</strong><span>Courses done</span></div>
       </div>
     </section>

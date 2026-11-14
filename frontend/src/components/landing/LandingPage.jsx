@@ -1,38 +1,13 @@
 import Gauge from "../common/Gauge";
 
-const UNIVERSITIES = ["MIT", "Stanford", "CMU", "ETH Zürich", "UCL", "TU Berlin", "NUS"];
+const PLATFORM_FEATURES = ["Skill graphs", "Career pathways", "Assessments", "Learning plans"];
 
 const EVIDENCE_SOURCES = [
   { icon: "📄", label: "Resume / CV" },
-  { icon: "🎓", label: "Transcripts" },
-  { icon: "🐙", label: "GitHub repos" },
+  { icon: "🎓", label: "Education" },
+  { icon: "🛠", label: "Projects" },
   { icon: "📜", label: "Certificates" },
-  { icon: "🏆", label: "Competitions" },
-  { icon: "💼", label: "Work history" },
-];
-
-const RECOMMENDED_COURSES = [
-  {
-    title: "MLOps with Docker & Kubernetes",
-    provider: "Coursera",
-    duration: "6 weeks",
-    tag: "High impact",
-    tagTone: "good",
-  },
-  {
-    title: "System Design Fundamentals",
-    provider: "Educative",
-    duration: "4 weeks",
-    tag: "Urgent",
-    tagTone: "critical",
-  },
-  {
-    title: "Applied Statistics for ML",
-    provider: "Khan Academy",
-    duration: "3 weeks",
-    tag: "Quick win",
-    tagTone: "medium",
-  },
+  { icon: "💼", label: "Experience" },
 ];
 
 const HOW_IT_WORKS = [
@@ -68,11 +43,11 @@ const HOW_IT_WORKS = [
       </svg>
     ),
     title: "Personalized Path",
-    description: "Get a prioritized learning path that closes your gaps faster — with real courses, not generic advice.",
+    description: "Get a prioritized learning path with resources matched to the skills you want to build.",
   },
 ];
 
-export default function LandingPage({ onExploreDemo, onAuthAction }) {
+export default function LandingPage({ onLogin, onAuthAction }) {
   return (
     <div className="landing-page">
       {/* 1. Hero Section (PDF Page 1) */}
@@ -82,7 +57,7 @@ export default function LandingPage({ onExploreDemo, onAuthAction }) {
             <span className="badge-check">✓</span>
             <span className="badge-highlight">Always free</span>
             <span className="badge-divider">·</span>
-            <span>No account needed to explore</span>
+            <span>Student, teacher, and admin workspaces</span>
           </div>
 
           <h1 className="landing-hero-title">
@@ -104,9 +79,9 @@ export default function LandingPage({ onExploreDemo, onAuthAction }) {
             <button
               type="button"
               className="secondary btn-hero-secondary"
-              onClick={onExploreDemo}
+              onClick={onLogin}
             >
-              Explore demo
+              Log in
             </button>
           </div>
 
@@ -121,7 +96,7 @@ export default function LandingPage({ onExploreDemo, onAuthAction }) {
         <div className="landing-hero-preview">
           <div className="hero-readiness-card">
             <div className="hero-card-header">
-              <span className="hero-card-badge">• +12 skills this week</span>
+              <span className="hero-card-badge">Illustrative example · sample data</span>
             </div>
 
             <div className="hero-card-main">
@@ -136,9 +111,7 @@ export default function LandingPage({ onExploreDemo, onAuthAction }) {
 
               <div className="hero-card-info">
                 <h3>Career Readiness</h3>
-                <p className="hero-target-role">
-                  ML Engineer <span className="hero-at-company">@ Google</span>
-                </p>
+                <p className="hero-target-role">ML Engineer</p>
                 <span className="badge tone-warn hero-gaps-badge">4 gaps to close</span>
               </div>
             </div>
@@ -178,49 +151,26 @@ export default function LandingPage({ onExploreDemo, onAuthAction }) {
             </div>
 
             <div className="hero-card-footer">
-              <span className="hero-delta">↑ 8 pts from last month</span>
+              <span className="hero-card-disclaimer">Example only — not a real student profile</span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. University Ribbon & Dark Navy Stats Banner (PDF Page 2) */}
-      <section className="landing-partner-ribbon">
-        <div className="partner-ribbon-inner">
-          {UNIVERSITIES.map((name) => (
-            <span key={name} className="partner-logo">{name}</span>
+      <section className="landing-feature-ribbon" aria-label="EduGraph features">
+        <div className="feature-ribbon-inner">
+          {PLATFORM_FEATURES.map((feature) => (
+            <span key={feature} className="feature-ribbon-item">{feature}</span>
           ))}
         </div>
       </section>
 
-      <section className="landing-navy-stats">
-        <div className="navy-stats-inner">
-          <div className="navy-stat-item">
-            <strong>14,200+</strong>
-            <span>Students mapped</span>
-          </div>
-          <div className="navy-stat-item">
-            <strong>320</strong>
-            <span>Skills tracked</span>
-          </div>
-          <div className="navy-stat-item">
-            <strong>89</strong>
-            <span>Career pathways</span>
-          </div>
-          <div className="navy-stat-item">
-            <strong>4.8/5</strong>
-            <span>Student satisfaction</span>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. Evidence Engine Section (PDF Page 2) */}
       <section className="landing-section landing-evidence-section">
         <div className="section-centered-header">
           <span className="eyebrow">Evidence Engine</span>
-          <h2>We read your evidence — you don&apos;t fill out forms</h2>
+          <h2>Connect your experience to the skills you&apos;re building</h2>
           <p className="section-subtitle">
-            Connect GitHub, upload a transcript, drop in a certificate. EduGraph parses every source and maps it to your skill graph automatically.
+            Add education, projects, certifications, and experience to build a skill profile around your career goals.
           </p>
         </div>
 
@@ -234,7 +184,6 @@ export default function LandingPage({ onExploreDemo, onAuthAction }) {
         </div>
       </section>
 
-      {/* 4. The Process Section (PDF Page 3) */}
       <section className="landing-section landing-process-section">
         <div className="process-grid">
           <div className="process-left">
@@ -246,7 +195,7 @@ export default function LandingPage({ onExploreDemo, onAuthAction }) {
                 <span className="process-step-num">01</span>
                 <div className="process-step-body">
                   <h3>Upload your evidence</h3>
-                  <p>Drag in a PDF résumé, transcript, or project portfolio. We parse and extract skill signals automatically.</p>
+                  <p>Add your education, projects, certifications, or a résumé to give your skill profile more context.</p>
                 </div>
               </div>
 
@@ -254,7 +203,7 @@ export default function LandingPage({ onExploreDemo, onAuthAction }) {
                 <span className="process-step-num">02</span>
                 <div className="process-step-body">
                   <h3>Pick your target career</h3>
-                  <p>Browse 89 career profiles — from ML Engineer to UX Lead — each with a vetted skill requirement map.</p>
+                  <p>Explore career profiles and compare their skill requirements with your own profile.</p>
                 </div>
               </div>
 
@@ -271,25 +220,17 @@ export default function LandingPage({ onExploreDemo, onAuthAction }) {
           <div className="process-right">
             <div className="recommended-card">
               <div className="recommended-header">
-                <span className="eyebrow">Recommended for you</span>
+                <span className="eyebrow">Learning resources</span>
               </div>
-              <div className="recommended-list">
-                {RECOMMENDED_COURSES.map((course) => (
-                  <div key={course.title} className="recommended-item">
-                    <div className="recommended-item-info">
-                      <h4>{course.title}</h4>
-                      <p>{course.provider} · {course.duration}</p>
-                    </div>
-                    <span className={`badge tone-${course.tagTone}`}>{course.tag}</span>
-                  </div>
-                ))}
-              </div>
+              <h3 className="recommended-card-title">Find a useful next step</h3>
+              <p className="recommended-card-copy">
+                Once you choose a career target, EduGraph matches learning resources to the skills you want to develop.
+              </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 5. How It Works Section (PDF Page 4) */}
       <section className="landing-section landing-how-section">
         <div className="section-centered-header">
           <span className="eyebrow">How it works</span>
@@ -307,12 +248,11 @@ export default function LandingPage({ onExploreDemo, onAuthAction }) {
         </div>
       </section>
 
-      {/* 6. Free For Every Student CTA Banner (PDF Page 5) */}
       <section className="landing-cta-banner">
         <div className="landing-cta-inner">
-          <h2>Free for every student, forever.</h2>
+          <h2>Make your next learning step clearer.</h2>
           <p>
-            No pricing tiers, no freemium limits. EduGraph is a free tool — join 14,200+ students who&apos;ve used it to find a clear path to their career goals.
+            Create an account to map your skills to career goals and build a focused learning plan.
           </p>
           <div className="landing-cta-actions">
             <button
@@ -325,9 +265,9 @@ export default function LandingPage({ onExploreDemo, onAuthAction }) {
             <button
               type="button"
               className="btn-cta-secondary"
-              onClick={onExploreDemo}
+              onClick={onLogin}
             >
-              Explore without signing up
+              Log in
             </button>
           </div>
           <div className="landing-cta-footnote">

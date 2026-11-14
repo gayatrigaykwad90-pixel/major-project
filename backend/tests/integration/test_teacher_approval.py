@@ -126,6 +126,7 @@ def test_pending_teacher_is_blocked_from_login_and_teacher_apis(client):
 
     verified = client.post("/api/auth/verify-email", json={"token": verification_token(email)})
     assert verified.status_code == 200
+    assert verified.json()["message"] == "Email verified. Only active and approved accounts can sign in."
     still_pending = client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
     assert still_pending.status_code == 403
     assert still_pending.json()["error_code"] == "TEACHER_APPROVAL_PENDING"

@@ -4,7 +4,7 @@ import { priorityOf, priorityTone } from "../../utils/formatters";
  * Dashboard "Top Skill Gaps" panel: the three highest-priority open gaps for the
  * target role. Rows come from the real gap analysis — never sample data.
  */
-export default function TopSkillGaps({ gaps = [], onFullAnalysis, onAction }) {
+export default function TopSkillGaps({ gaps = [], careerName, readinessStatus, onFullAnalysis, onAction }) {
   const items = gaps.slice(0, 3).map((g) => ({
     id: g.skill_id,
     skill_name: g.skill_name,
@@ -48,7 +48,15 @@ export default function TopSkillGaps({ gaps = [], onFullAnalysis, onAction }) {
           ))}
         </div>
       ) : (
-        <p className="empty">No open gaps measured yet. Set a career target and add evidence to see priorities.</p>
+        <p className="empty">
+          {!careerName
+            ? "Choose a career target to see your skill priorities."
+            : readinessStatus === "not_enough_evidence"
+              ? `Add supporting evidence to measure skill gaps for ${careerName}.`
+              : readinessStatus
+                ? `No open gaps were found for ${careerName} using your current evidence.`
+                : "Skill-gap analysis is unavailable until your readiness data loads."}
+        </p>
       )}
     </article>
   );

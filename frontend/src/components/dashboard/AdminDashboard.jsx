@@ -71,6 +71,16 @@ export default function AdminDashboard({ data, greeting }) {
     </article>
   );
 
+  // Get responsive grid columns based on screen width
+  const getGridColumns = () => {
+    const width = typeof window !== 'undefined' ? window.innerWidth : 1366;
+    if (width >= 1366) return '5';
+    if (width >= 1024) return '4';
+    if (width >= 768) return '3';
+    if (width >= 375) return '2';
+    return '1';
+  };
+
   const sectionNav = (
     <nav className="section-nav" aria-label="Dashboard sections">
       {[
@@ -108,12 +118,12 @@ export default function AdminDashboard({ data, greeting }) {
         <section className="panel overview-section">
           <h2>Organization Overview</h2>
           <p className="section-intro">Institution-wide headcounts and catalog totals.</p>
-          <div className="stat-grid">
+          <div className="stat-grid" style={{ gridTemplateColumns: getGridColumns() + "fr" }}>
             {stat("Total students", d.total_students == null ? "Suppressed for privacy" : d.total_students, "Registered student accounts; hidden when fewer than five.")}
             {stat("Total teachers", d.total_teachers ?? "—")}
             {stat("Total classrooms", d.total_classrooms ?? "—")}
             {stat("Career pathways", d.total_careers ?? "—", "Distinct career roles in the catalog.")}
-            {stat("Total assessments", d.assessment_count ?? "—")}
+            {stat("Total assessments", assessment.assessment_count ?? "—")}
             {stat("Published assessments", assessment.published_assessment_count ?? "—", "Assessments released to students.")}
             {stat("Available resources", d.total_resources ?? "—", "Learning resources in the catalog.")}
             {stat("Students with graded results", d.assessment_summary?.graded_student_count == null ? "Suppressed for privacy" : d.assessment_summary.graded_student_count, "Unique students with at least one graded attempt.")}
@@ -154,8 +164,8 @@ export default function AdminDashboard({ data, greeting }) {
         <section className="panel assessments-section">
           <h2>Assessment Analytics</h2>
           <p className="section-intro">Aggregate assessment performance. Unique students are counted once regardless of attempt count; the eight-attempt limit per student per assessment is enforced by the backend.</p>
-          <div className="stat-grid">
-            {stat("Total assessments", d.assessment_count ?? "—")}
+          <div className="stat-grid" style={{ gridTemplateColumns: getGridColumns() + "fr" }}>
+            {stat("Total assessments", assessment.assessment_count ?? "—")}
             {stat("Published assessments", assessment.published_assessment_count ?? "—")}
             {stat("Students with graded results", d.assessment_summary?.graded_student_count == null ? "Suppressed for privacy" : d.assessment_summary.graded_student_count, "Unique students — multiple attempts do not inflate this count.")}
             {stat("Average assessment score", d.assessment_summary?.average_percentage == null ? "Suppressed for privacy" : `${d.assessment_summary.average_percentage}%`, "Average of per-student best scores.")}
@@ -182,7 +192,7 @@ export default function AdminDashboard({ data, greeting }) {
         <section className="panel classrooms-section">
           <h2>Classrooms and Learning Insights</h2>
           <p className="section-intro">Aggregate classroom and enrollment information. Student access to classroom resources requires an approved enrollment request.</p>
-          <div className="stat-grid">
+          <div className="stat-grid" style={{ gridTemplateColumns: getGridColumns() + "fr" }}>
             {stat("Total classrooms", d.total_classrooms ?? "—")}
             {stat("Pending enrollment requests", d.pending_enrollment_requests ?? "—")}
             {stat("Students with learning activity", learning.students_with_activity == null ? "Suppressed" : learning.students_with_activity)}
@@ -195,7 +205,7 @@ export default function AdminDashboard({ data, greeting }) {
         <section className="panel administration-section">
           <h2>Administration</h2>
           <p className="section-intro">Organization-wide catalog and account oversight.</p>
-          <div className="stat-grid">
+          <div className="stat-grid" style={{ gridTemplateColumns: getGridColumns() + "fr" }}>
             {stat("Total teachers", d.total_teachers ?? "—")}
             {stat("Career pathways", d.total_careers ?? "—")}
             {stat("Skills in catalog", d.total_skills ?? "—")}

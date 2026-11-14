@@ -270,7 +270,7 @@ POST /api/auth/register/teacher
 
 POST /api/auth/verify-email
 { "token": "one-time-link-token" }
-200 { "message": "Email verified. You can now sign in." }
+200 { "message": "Email verified. Only active and approved accounts can sign in." }
 
 POST /api/auth/login
 { "email": "student@example.com", "password": "choose-a-password" }

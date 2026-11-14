@@ -93,7 +93,9 @@ def register_teacher(
 def verify_email(payload: EmailVerificationRequest, db: Session = Depends(get_db)):
     if not auth_service.verify_email(db, payload.token):
         raise APIError(400, "Verification link is invalid or expired", "VERIFICATION_TOKEN_INVALID")
-    return VerificationResponse(message="Email verified. You can now sign in.")
+    return VerificationResponse(
+        message="Email verified. Only active and approved accounts can sign in."
+    )
 
 
 @router.post(
