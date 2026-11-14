@@ -161,6 +161,62 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   border: 0;
 }
 
+/* =============================================
+=== Sidebar Navigation ===
+============================================= */
+.sidebar {
+  width: 220px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  height: 100vh;
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  padding: var(--sp-6) var(--sp-4);
+  overflow-y: auto;
+  z-index: 100;
+}
+
+.workspace {
+  margin-left: 220px;
+  padding: var(--sp-6) var(--sp-4);
+  min-height: 100vh;
+}
+
+.sidebar-item {
+  display: inline-block;
+  padding: var(--sp-3) var(--sp-4);
+  margin-bottom: var(--sp-2);
+  color: var(--muted);
+  text-decoration: none;
+  border: none;
+  border-radius: var(--r-md);
+  font-size: var(--font-sm);
+  font-weight: 500;
+  background: none;
+  cursor: pointer;
+  appearance: none;
+  transition: background 0.15s, color 0.15s;
+}
+
+.sidebar-item:hover,
+.sidebar-item:focus {
+  background: var(--muted-background, #eef3f2);
+  color: var(--teal);
+}
+
+.sidebar-item.active {
+  background: var(--teal);
+  color: var(--paper);
+}
+
+.sidebar-item:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .001ms !important;
@@ -238,6 +294,11 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   }
 }
 
+.stat-grid {
+  display: grid;
+  gap: var(--sp-4);
+}
+
 .stat-card {
   display: flex;
   flex-direction: column;
@@ -248,6 +309,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   background: var(--surface);
   box-shadow: var(--shadow-xs);
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+  min-height: 120px;
 }
 
 .stat-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
@@ -1809,7 +1871,13 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
 }
 
 /* --- Gauge ---------------------------------------------------------------- */
-.gauge { position: relative; display: grid; place-items: center; flex: none; }
+.gauge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-shadow: var(--shadow-xs);
+}
 .gauge svg { display: block; }
 .gauge-center { position: absolute; inset: 0; display: grid; place-items: center; line-height: 1.05; text-align: center; }
 .gauge-value { font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 800; letter-spacing: -.03em; }
@@ -1908,6 +1976,27 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
 .graph-node.tone-locked .graph-node-value { fill: var(--muted-2); }
 .graph-node-lock { font-size: 13px; }
 .graph-node-label { fill: var(--muted); font-family: var(--font-body); font-size: 12px; font-weight: 500; }
+
+/* Subtle hover emphasis on graph nodes and connector lines so the skill
+   dependency map stays interactive and readable at any size. Nodes keep their
+   layout transform (set via the SVG transform attribute) so only the stroke/
+   fill emphasis changes on hover; reduced motion disables the transition via
+   the global prefers-reduced-motion rule. */
+.graph-node-circle {
+  transition: stroke var(--dur) var(--ease), fill var(--dur) var(--ease), stroke-width var(--dur) var(--ease);
+}
+.graph-node:hover .graph-node-circle {
+  stroke: var(--teal);
+  stroke-width: 3;
+  fill: var(--teal-soft);
+}
+.graph-edge {
+  transition: stroke var(--dur) var(--ease), stroke-width var(--dur) var(--ease);
+}
+.graph-edge:hover {
+  stroke: var(--teal);
+  stroke-width: 2.5;
+}
 
 /* --- Career extras -------------------------------------------------------- */
 .career-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); width: 100%; }

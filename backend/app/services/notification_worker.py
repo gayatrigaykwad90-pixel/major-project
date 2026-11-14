@@ -1,6 +1,8 @@
-"""Single-shot outbox worker; can run periodically without a task-queue service."""
+"""Outbox worker: single-shot or continuous email delivery."""
 
 import logging
+import signal
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -21,6 +23,14 @@ from app.services.notification_outbox import (
 )
 
 logger = logging.getLogger(__name__)
+
+IDLE_SLEEP_SECONDS = 5.0
+_stop_requested = False
+
+
+def _request_stop(_signum=None, _frame=None) -> None:
+    global _stop_requested
+    _stop_requested = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,14 +139,73 @@ def _mail_message(notification: ClaimedNotification):
     )
 
 
-def main() -> int:
-    """Deliver one batch. Run periodically via a scheduler/cron after adapter setup."""
+def run_continuous(
+    session_factory,
+    provider: MailProvider,
+    *,
+    idle_sleep_seconds: float = IDLE_SLEEP_SECONDS,
+    batch_size: int | None = None,
+    max_attempts: int | None = None,
+    lease_seconds: int | None = None,
+    timeout_seconds: float | None = None,
+    retry_base_seconds: int | None = None,
+    retry_max_seconds: int | None = None,
+) -> None:
+    """Claim and deliver batches in a loop until ``_stop_requested`` is set.
+
+    When a batch yields at least one notification, the loop immediately tries
+    again (draining pending work). When a batch is empty, it sleeps
+    ``idle_sleep_seconds`` before the next claim attempt.
+    """
+    global _stop_requested
+    _stop_requested = False
+    signal.signal(signal.SIGTERM, _request_stop)
+    signal.signal(signal.SIGINT, _request_stop)
+
+    logger.info("email worker started (continuous mode)")
+    while not _stop_requested:
+        summary = run_once(
+            session_factory,
+            provider,
+            batch_size=batch_size,
+            max_attempts=max_attempts,
+            lease_seconds=lease_seconds,
+            timeout_seconds=timeout_seconds,
+            retry_base_seconds=retry_base_seconds,
+            retry_max_seconds=retry_max_seconds,
+        )
+        if summary.claimed > 0:
+            logger.info(
+                "email worker batch claimed=%s sent=%s retryable=%s permanently_failed=%s lease_lost=%s",
+                summary.claimed, summary.sent, summary.retryable,
+                summary.permanently_failed, summary.lease_lost,
+            )
+            continue
+        if not _stop_requested:
+            time.sleep(idle_sleep_seconds)
+    logger.info("email worker stopped")
+
+
+def main(*, continuous: bool | None = None) -> int:
+    """Deliver one batch, or run continuously when requested.
+
+    Continuous mode is enabled by the ``EMAIL_WORKER_CONTINUOUS`` environment
+    variable or the ``continuous`` argument.
+    """
+    if continuous is None:
+        continuous = (
+            str(getattr(settings, "email_worker_continuous", "")).strip().lower()
+            == "true"
+        )
     try:
         provider = create_mail_provider(settings.email_provider)
     except Exception as exc:
         # Fail before claiming records when no real adapter is configured.
         logger.error("email worker not started error_class=%s", type(exc).__name__)
         return 2
+    if continuous:
+        run_continuous(SessionLocal, provider)
+        return 0
     summary = run_once(SessionLocal, provider)
     logger.info(
         "email worker batch complete claimed=%s sent=%s retryable=%s permanently_failed=%s lease_lost=%s",

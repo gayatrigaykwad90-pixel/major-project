@@ -11,6 +11,17 @@ services:
       interval: 10s
       timeout: 3s
       retries: 10
+  worker:
+    build: ./backend
+    env_file: .env
+    volumes:
+      - ./backend:/app
+    command: ["python", "-m", "app.services.notification_worker"]
+    environment:
+      EMAIL_WORKER_CONTINUOUS: "true"
+    depends_on:
+      backend:
+        condition: service_healthy
   frontend:
     build: ./frontend
     environment:

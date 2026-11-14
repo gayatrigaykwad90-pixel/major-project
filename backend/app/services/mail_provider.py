@@ -100,3 +100,8 @@ def create_mail_provider(name: str, **provider_options) -> MailProvider:
 
 
 register_mail_provider("fake", FakeMailProvider)
+
+# Register the Brevo adapter when its module is imported. Importing here (after
+# all names above are defined) avoids circular-import issues: brevo_provider
+# only imports names already defined in this module.
+from app.services import brevo_provider  # noqa: F401  (registers "brevo" adapter)

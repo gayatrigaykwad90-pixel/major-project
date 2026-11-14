@@ -71,6 +71,11 @@ class Settings(BaseSettings):
     # Email delivery stays disabled until an operator selects a registered
     # provider adapter. No provider credentials are stored in source.
     email_provider: str = "unconfigured"
+    # Brevo transactional email provider configuration (only required when
+    # EMAIL_PROVIDER=brevo). Kept server-side only; never leaked to frontend.
+    brevo_api_key: str | None = None
+    brevo_sender_email: str | None = None
+    brevo_sender_name: str = "EduGraph"
     email_timeout_seconds: float = Field(default=10.0, gt=0)
     email_worker_batch_size: int = Field(default=25, ge=1)
     email_worker_lease_seconds: int = Field(default=120, ge=1)
@@ -79,6 +84,10 @@ class Settings(BaseSettings):
     email_retry_max_seconds: int = Field(default=3600, ge=1)
     email_verification_base_url: str = "http://localhost:5173"
     email_verification_token_minutes: int = Field(default=1440, ge=1)
+    # When "true", the notification worker runs continuously (long-lived
+    # process) instead of delivering one batch and exiting. Intended for
+    # container deployments where the worker is its own service.
+    email_worker_continuous: str = "false"
     # When False (external demonstration), student registration and login proceed
     # without requiring email verification. The email verification implementation
     # (services, routes, models, schemas, tables) is fully preserved and can be
@@ -137,9 +146,9 @@ class Settings(BaseSettings):
     @classmethod
     def normalize_email_provider(cls, value: str) -> str:
         normalized = value.strip().lower()
-        if normalized not in {"unconfigured", "fake"}:
+        if normalized not in {"unconfigured", "fake", "brevo"}:
             raise ValueError(
-                "EMAIL_PROVIDER must be one of: unconfigured, fake; no production adapter is registered"
+                "EMAIL_PROVIDER must be one of: unconfigured, fake, brevo"
             )
         return normalized
 
@@ -161,6 +170,21 @@ class Settings(BaseSettings):
                 "EMAIL_VERIFICATION_REQUIRED_FOR_STUDENT_LOGIN must be True in production; "
                 "email verification cannot be optionally disabled for production deployments"
             )
+        return self
+
+    @model_validator(mode="after")
+    def validate_brevo_production_config(self):
+        """Require Brevo credentials when the brevo provider is selected in production."""
+        if self.app_env.strip().lower() == "production" and self.email_provider == "brevo":
+            missing = []
+            if not self.brevo_api_key:
+                missing.append("BREVO_API_KEY")
+            if not self.brevo_sender_email:
+                missing.append("BREVO_SENDER_EMAIL")
+            if missing:
+                raise ValueError(
+                    f"EMAIL_PROVIDER=brevo in production requires: {', '.join(missing)}"
+                )
         return self
 
     @field_validator("email_verification_base_url")

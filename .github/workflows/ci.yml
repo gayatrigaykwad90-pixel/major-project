@@ -68,6 +68,7 @@ jobs:
       DATABASE_URL: sqlite:////tmp/edugraph-ci.db
       JWT_SECRET: ci-only-test-secret-not-for-production-32chars
       APP_ENV: development
+      ALLOW_DEMO_ACCOUNTS: "true"
       NEO4J_URI: bolt://localhost:1
       UPLOAD_DIR: /tmp/edugraph-ci-uploads
     defaults:
