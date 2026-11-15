@@ -1,4 +1,5 @@
 """Ollama-compatible LLM client for AI Coach, with OpenAI fallback."""
+
 from __future__ import annotations
 
 import json
@@ -19,6 +20,7 @@ class CoachUnavailable(RuntimeError):
 # Helper: send a POST request and return the raw response text
 # ---------------------------------------------------------------------------
 
+
 def _post(url: str, body: dict | str, timeout: int) -> str:
     """POST *body* (JSON dict or encoded string) to *url* and return the
     response text.  Raises ``LLMError`` on network problems or non-200 status."""
@@ -38,6 +40,8 @@ def _post(url: str, body: dict | str, timeout: int) -> str:
         raise LLMError(f"LLM network error: {exc}") from exc
     except TimeoutError:
         raise LLMError("LLM request timed out") from None
+
+
 def _ollama_chat(
     base_url: str,
     model: str,
@@ -64,7 +68,9 @@ def _ollama_chat(
         "stream": False,
     }
 
-    req = Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
+    req = Request(
+        url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}
+    )
     try:
         with urlopen(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8")
@@ -74,8 +80,10 @@ def _ollama_chat(
     try:
         data = json.loads(raw)
         return data["message"]["content"]
-    except (json.JSONDecodeError, KeyError):
-        raise RuntimeError("Ollama returned unexpected response")
+    except (json.JSONDecodeError, KeyError) as err:
+        raise RuntimeError("Ollama returned unexpected response") from err
+
+
 def _openai_chat(
     base_url: str,
     api_key: str,
@@ -86,19 +94,24 @@ def _openai_chat(
     timeout: int = 120,
 ) -> str:
     import json
-    from urllib.error import HTTPError, URLError
     from urllib.request import Request, urlopen
 
     url = base_url.rstrip("/") + "/chat/completions"
     body = json.dumps({"model": model, "messages": messages, "temperature": temperature}).encode()
 
-    req = Request(url, data=body, headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
+    req = Request(
+        url,
+        data=body,
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+    )
     try:
         with urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read())
         return data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError):
-        raise RuntimeError("OpenAI-compatible provider returned unexpected response")
+    except (KeyError, IndexError, TypeError) as err:
+        raise RuntimeError("OpenAI-compatible provider returned unexpected response") from err
+
+
 class LLMClient:
     """Minimal LLM client supporting Ollama and OpenAI-compatible backends.
 
@@ -137,9 +150,13 @@ class LLMClient:
 
         # ---- OpenAI-compatible mode ----
         self._openai_api_key = api_key or os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY")
-        self._openai_base_url = (base_url or os.getenv("LLM_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+        self._openai_base_url = (
+            base_url or os.getenv("LLM_BASE_URL") or "https://api.openai.com/v1"
+        ).rstrip("/")
         self._openai_model = model or os.getenv("LLM_MODEL", "gpt-4o-mini")
-        self._openai_timeout = timeout if timeout is not None else int(os.getenv("LLM_TIMEOUT", "120"))
+        self._openai_timeout = (
+            timeout if timeout is not None else int(os.getenv("LLM_TIMEOUT", "120"))
+        )
 
         # ---- Choose mode: Ollama takes precedence when no OpenAI key is present ----
         self._configured = bool(self._ollama_base_url) or bool(self._openai_api_key)
