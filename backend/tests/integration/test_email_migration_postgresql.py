@@ -47,7 +47,7 @@ def _test_database_url() -> URL:
     if not all(values.values()):
         raise RuntimeError("PostgreSQL migration test target is incompletely configured")
     if (
-        values["host"] != "postgres"
+        values["host"] not in {"postgres", "127.0.0.1"}
         or values["user"] != TEST_USER
         or values["database"] != TEST_DATABASE
     ):
