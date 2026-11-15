@@ -446,7 +446,7 @@ def verify_admin(log, sid):
     body = body_text(sid)
     log.check(
         "admin: institution view renders",
-        "Organization-level aggregates across the program." in body,
+        "Review organization-wide progress, data coverage, and follow-up areas." in body,
     )
     stats = js(
         sid,
@@ -463,8 +463,8 @@ def verify_admin(log, sid):
     )
     student_stat = next((s for s in stats if "student" in s.lower()), "")
     log.check(
-        "admin: small student cohort count is suppressed",
-        "Suppressed for privacy" in student_stat,
+        "admin: small student cohort count shows not enough data yet",
+        "Not enough data yet" in student_stat,
         student_stat,
     )
     log.check(
@@ -477,8 +477,8 @@ def verify_admin(log, sid):
     body = body_text(sid)
     log.check(
         "admin: career aggregates respect the small-cohort threshold",
-        "Cohorts below five students are suppressed." in body
-        and "No career cohorts meet the minimum privacy threshold." in body,
+        "Career summaries are shown only for cohorts of at least five students." in body
+        and "Not enough data yet. Career summaries are shown only when the five-student privacy threshold is met." in body,
     )
     log.check("admin: career aggregates contain no student names", "Rahul Sharma" not in body)
     log.check("admin: opens Analytics section", click_button(sid, "Analytics"))
