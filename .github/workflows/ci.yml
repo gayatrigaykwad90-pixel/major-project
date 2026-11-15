@@ -30,13 +30,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      PG_TEST_HOST: postgres
+      PG_TEST_HOST: 127.0.0.1
       PG_TEST_USER: edugraph_migration_test
       PG_TEST_PASSWORD: disposable_ci_only_password
       PG_TEST_DATABASE: edugraph_migration_test
     services:
       postgres:
         image: postgres:16
+        ports:
+          - 5432:5432
         env:
           POSTGRES_USER: edugraph_migration_test
           POSTGRES_PASSWORD: disposable_ci_only_password
