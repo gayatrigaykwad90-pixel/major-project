@@ -331,8 +331,8 @@ def verify_student(log, sid):
     log.check(
         "student: navigation is the student set",
         nav == [
-            "Dashboard", "Skills", "Careers", "Skill Gap", "Learning Path",
-            "AI Coach", "Classrooms", "Assessments",
+            "Dashboard", "Skills", "Careers", "Skill gaps", "Learning path",
+            "AI Coach", "Profile", "Classrooms", "Assessments",
         ],
         str(nav),
     )

@@ -247,8 +247,10 @@ def _assert_table(table: sa.Table) -> None:
         if isinstance(constraint, sa.CheckConstraint)
     }
     if actual_checks != expected_checks:
-        raise RuntimeError(f"Incompatible schema: {name} check constraints do not match migration 0008.")
-
+        raise RuntimeError(
+            f"Incompatible schema: {name} check constraints do not match migration 0008. "
+            f"Actual: {sorted(actual_checks)}; expected: {sorted(expected_checks)}."
+        )
 
 def _index_matches(
     existing: dict,
