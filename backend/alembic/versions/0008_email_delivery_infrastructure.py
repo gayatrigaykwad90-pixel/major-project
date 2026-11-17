@@ -126,8 +126,8 @@ def _is_owned_postgresql_sequence_default(
                    AND to_regclass(:default_sequence) = to_regclass(sequence_name)
             FROM (
                 SELECT pg_get_serial_sequence(
-                    format('%I.%I', current_schema(), :table_name),
-                    :column_name
+                    format('%I.%I', current_schema(), CAST(:table_name AS TEXT)),
+                   CAST(:column_name AS TEXT)
                 ) AS sequence_name
             ) AS owned
             """
