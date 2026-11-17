@@ -50,8 +50,10 @@ const ROUTES = {
 };
 const NAV_FOR_SECTION = {
   Overview: "dashboard", Skills: "skills", Careers: "careers",
-  "Skill gaps": "gap", "Learning path": "path",
+  "Skill gaps": "gap", "Learning path": "path", Profile: "profile",
   "AI Coach": "coach", Assessments: "exams",
+  "Resume": "resume", Recommendations: "recommendations", Progress: "progress",
+  Curriculum: "curriculum", "What if": "whatif",
   "Teacher dashboard": "teacher", "Teacher students": "students",
   "Teacher assessments": "assessments", Classrooms: "classrooms", "Enrollment requests": "enrollment",
   "Admin dashboard": "admin", "Admin analytics": "adminAnalytics",
@@ -95,6 +97,7 @@ const normaliseRoleParam = value => ROLE_FOR_SLUG[value] || null;
 const LOGGED_OUT_PATHS = new Set(["choose-role", "login", "register", "verify-email"]);
 
 const bucketTone = { strong: "met", moderate: "medium", weak: "high", missing: "critical" };
+const formatCount = (singular, count = 0) => `${count} ${count === 1 ? singular : `${singular}s`}`;
 
 /* Head copy per section so the shell labels every page the same way. */
 const PAGE_HEAD = {
@@ -505,18 +508,128 @@ function SessionError({ message, onRetry, onSignOut }) {
   );
 }
 
+function StudentProfile({ user, profile, targetCareer, onSave, onOpenOnboarding, busy }) {
+  const [form, setForm] = useState({ university: "", degree: "", graduation_year: "" });
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    setForm({
+      university: profile?.university || "",
+      degree: profile?.degree || "",
+      graduation_year: profile?.graduation_year ?? "",
+    });
+    setError("");
+    setNotice("");
+  }, [profile]);
+
+  const handleSubmit = async event => {
+    event.preventDefault();
+    setError(""); setNotice("");
+    try {
+      const graduationYear = form.graduation_year === "" || form.graduation_year === null
+        ? null
+        : Number(form.graduation_year);
+
+      if (graduationYear !== null && (!Number.isInteger(graduationYear) || graduationYear < 1950 || graduationYear > 2100)) {
+        setError("Enter a graduation year between 1950 and 2100.");
+        return;
+      }
+
+      const payload = {
+        university: form.university.trim() || null,
+        degree: form.degree.trim() || null,
+        graduation_year: graduationYear,
+      };
+      await onSave(payload);
+      setNotice("Profile changes saved.");
+    } catch (requestError) {
+      setError(requestError.message || "Could not update your profile.");
+    }
+  };
+
+  const completionPct = Math.min(100, Math.max(0, Number(profile?.profile_completion_pct ?? 0) || 0));
+  const completionRows = [
+    { label: "Education", complete: !!profile?.has_education },
+    { label: "Projects", complete: !!profile?.has_project },
+    { label: "Skills", complete: !!profile?.has_skills },
+    { label: "Target career", complete: !!profile?.has_target_career },
+  ];
+
+  return (
+    <div className="profile-shell">
+      <section className="panel profile-hero">
+        <div className="profile-hero-meta">
+          <span className="avatar profile-avatar" aria-hidden="true">{user?.full_name ? user.full_name.split(/\s+/).map(part => part[0]).slice(0, 2).join("").toUpperCase() : "ST"}</span>
+          <div>
+            <p className="eyebrow">Student profile</p>
+            <h2>{user?.full_name || "Student"}</h2>
+            <p className="muted">{user?.email || "Email not available"}</p>
+          </div>
+        </div>
+        <div className="profile-hero-actions">
+          <span className="badge tone-medium">Student</span>
+          <button type="button" className="secondary" onClick={onOpenOnboarding}>Review onboarding</button>
+        </div>
+      </section>
+
+      <div className="profile-layout">
+        <section className="panel profile-summary">
+          <h2>Profile overview</h2>
+          <div className="profile-card-grid">
+            <div><span className="field-label">Student ID</span><strong>{profile?.id ?? user?.id ?? "Not available"}</strong></div>
+            <div><span className="field-label">Institution</span><strong>{profile?.university || "Not provided"}</strong></div>
+            <div><span className="field-label">Department / course</span><strong>{profile?.degree || "Not provided"}</strong></div>
+            <div><span className="field-label">Academic year</span><strong>{profile?.graduation_year ? `Graduating ${profile.graduation_year}` : "Not provided"}</strong></div>
+            <div><span className="field-label">Target career</span><strong>{targetCareer?.name || "Not selected"}</strong></div>
+            <div><span className="field-label">Profile completion</span><strong>{completionPct}%</strong></div>
+          </div>
+          <div className="completion-wrapper">
+            <div className="completion-bar">
+              <div className="completion-bar-fill" style={{ width: `${completionPct}%` }} />
+            </div>
+            <p className="muted small">{completionPct}% complete — based on education, projects, skills evidence, and the selected target career.</p>
+          </div>
+          <ul className="profile-status-list">
+            {completionRows.map(item => (
+              <li key={item.label} className={item.complete ? "is-complete" : "is-incomplete"}>
+                <span aria-hidden="true">{item.complete ? "✓" : "•"}</span>
+                <span>{item.label}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="panel profile-form-card">
+          <h2>Edit profile</h2>
+          <form className="form-grid" onSubmit={handleSubmit}>
+            <label>Institution / university
+              <input value={form.university} onChange={event => setForm(current => ({ ...current, university: event.target.value }))} placeholder="Your institution" />
+            </label>
+            <label>Department / course
+              <input value={form.degree} onChange={event => setForm(current => ({ ...current, degree: event.target.value }))} placeholder="Program or discipline" />
+            </label>
+            <label>Academic year / graduation year
+              <input type="number" min="1950" max="2100" value={form.graduation_year} onChange={event => setForm(current => ({ ...current, graduation_year: event.target.value }))} placeholder="2028" />
+            </label>
+            {error && <p className="error" role="alert">{error}</p>}
+            {notice && <p className="success" role="status">{notice}</p>}
+            <div className="form-actions">
+              <button type="submit" className="primary" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
+              <button type="button" className="secondary" onClick={onOpenOnboarding}>Update onboarding details</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const { token, logout } = useAuth();
   const route = useHashRoute();
   const onAuthScreen = route.path[0] === "login" || route.path[0] === "register";
   const [section, setSection] = useState("Overview"), [profile, setProfile] = useState(null), [careers, setCareers] = useState([]);
 
-  /* Section status computed from profile and skills data — mirrors backend
-     profile_completion_pct rules: education, project, skills, target_career_id. */
-  const hasEducation = profile?.has_education ?? false;
-  const hasProject = profile?.has_project ?? false;
-  const hasSkills = profile?.has_skills ?? false;
-  const targetCareerId = profile?.target_career_id != null;
   const [readiness, setReadiness] = useState(null), [skills, setSkills] = useState([]), [gaps, setGaps] = useState([]), [path, setPath] = useState([]);
   const [resources, setResources] = useState([]), [curriculumGaps, setCurriculumGaps] = useState([]), [progress, setProgress] = useState([]);
   const [graph, setGraph] = useState({ nodes: [], edges: [] }), [careerGaps, setCareerGaps] = useState({});
@@ -699,6 +812,20 @@ function App() {
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
+  async function saveStudentProfile(values) {
+    setBusy(true); setError("");
+    try {
+      const saved = await updateProfile(values);
+      setProfile(saved);
+      setNotice("Profile updated.");
+      return saved;
+    } catch (error) {
+      setError(error.message);
+      throw error;
+    } finally {
+      setBusy(false);
+    }
+  }
   async function openRequirements(careerId) {
     setRequirementCareer(careers.find(c => c.id === careerId) || null);
     setRequirementItems(careerGaps[careerId] || []); setRequirementBusy(true); setError("");
@@ -785,7 +912,10 @@ function App() {
         active={NAV_FOR_SECTION[section] || ""}
         items={NAV_FOR_ROLE[role] || NAV_FOR_ROLE.student}
         onNavigate={go}
-        user={{ name: me?.full_name || (isStudent ? "Student account" : humanize(role)) }}
+        user={{
+          name: me?.full_name || (isStudent ? "Student account" : humanize(role)),
+          role: me?.role || role,
+        }}
         onSignOut={logout}
       />
       <main className="page-body">
@@ -810,37 +940,14 @@ function App() {
         {isStudent && section === "Overview" && <StudentDashboard data={studentDashboard} careerName={studentDashboard?.career?.name || targetCareer?.name} skills={skills} readiness={readiness} gaps={openGaps} progress={progress} resources={resources} greeting={greeting()} onNavigate={go}/>}
 
         {isStudent && section === "Profile" && (
-          <fieldset className="profile-section" aria-labelledby="profile-section-title">
-            <legend id="profile-section-title" className="visually-hidden">Profile completion</legend>
-            <div className="completion-bar">
-              <div className="completion-percentage">{profile?.profile_completion_pct ?? 0}% complete</div>
-              <div className="completion-bar-fill" style={{ width: `${profile?.profile_completion_pct ?? 0}%` }}></div>
-            </div>
-            <p className="muted small">{profile?.profile_completion_pct ?? 0}% complete — based on 4 sections: education, project history, student skills, and target career selection.</p>
-            <div className="section-statuses">
-              <div className="section-status-item" title="Education section">
-                <span className={hasEducation ? "status-complete" : "status-incomplete"} aria-hidden="true">✓</span>
-                <span>Education</span>
-                {hasEducation || <button className="nav-link" onClick={() => navigate("/onboarding?step=education")}>Add education</button>}
-              </div>
-              <div className="section-status-item" title="Project history section">
-                <span className={hasProject ? "status-complete" : "status-incomplete"} aria-hidden="true">✓</span>
-                <span>Projects</span>
-                {hasProject || <button className="nav-link" onClick={() => navigate("/onboarding?step=project")}>Add projects</button>}
-              </div>
-              <div className="section-status-item" title="Student skills section">
-                <span className={hasSkills ? "status-complete" : "status-incomplete"} aria-hidden="true">✓</span>
-                <span>Skills</span>
-                {hasSkills || <button className="nav-link" onClick={() => navigate("/onboarding?step=skills")}>Add skills</button>}
-              </div>
-              <div className="section-status-item" title="Target career section">
-                <span className={targetCareerId ? "status-complete" : "status-incomplete"} aria-hidden="true">✓</span>
-                <span>Target career</span>
-                {targetCareerId || <button className="nav-link" onClick={() => navigate("/onboarding?step=career")}>Select career</button>}
-              </div>
-            </div>
-            <button className="secondary" onClick={() => navigate("/onboarding")}>Review onboarding details</button>
-          </fieldset>
+          <StudentProfile
+            user={me}
+            profile={profile}
+            targetCareer={targetCareer}
+            onSave={saveStudentProfile}
+            onOpenOnboarding={() => navigate("/onboarding")}
+            busy={busy}
+          />
         )}
 
         {isStudent && section === "Careers" && (
@@ -1051,25 +1158,26 @@ function TeacherStudents() {
   return (
     <>
       {error && <p className="error">{error}</p>}
-      {notice && <p className="success-text">{notice}</p>}
+      {notice && <p className="success-text" role="status">{notice}</p>}
       <div className="list">
         {rows.map(row => (
           <div className="list-row" key={row.student_id}>
             <b>{row.full_name}</b>
             <span>{row.readiness}% ready</span>
-            <span>{row.top_gaps.length} top gaps</span>
-            <button className="secondary" onClick={() => openStudent(row.student_id)}>View</button>
+            <span>{formatCount("top gap", row.top_gaps?.length ?? 0)}</span>
+            <button type="button" className="secondary" onClick={() => openStudent(row.student_id)}>View</button>
           </div>
         ))}
         {!rows.length && <Empty>No students are assigned to your classroom yet.</Empty>}
       </div>
       {selected && (
         <div className="teacher-detail">
-          <h3>{selected.full_name} · {selected.readiness.score}% readiness</h3>
+          <h3>{selected.full_name} · {selected.readiness?.score ?? selected.readiness ?? 0}% readiness</h3>
+          <p className="muted">{formatCount("gap", selected.gaps?.length ?? 0)} in the current readiness review.</p>
           <GapList items={selected.gaps} />
           <form className="inline-form" onSubmit={addNote}>
             <label>Guidance note<input value={note} onChange={e => setNote(e.target.value)} maxLength="10000" required /></label>
-            <button className="primary">Save note</button>
+            <button type="submit" className="primary">Save note</button>
           </form>
         </div>
       )}

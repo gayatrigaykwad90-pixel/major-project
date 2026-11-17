@@ -4,10 +4,9 @@ All HTTP calls are mocked; no real emails are sent and no real Brevo API key
 is required.
 """
 
-from http.client import HTTPResponse
-from urllib.error import HTTPError
 from io import BytesIO
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 import pytest
 

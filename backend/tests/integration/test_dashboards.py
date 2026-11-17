@@ -70,3 +70,32 @@ def test_admin_dashboard_is_aggregate_only_and_role_guarded(client, admin, teach
         ).status_code
         == 403
     )
+
+
+def test_student_dashboard_returns_empty_data_without_profile(client, student):
+    from app.database import SessionLocal
+    from app.models.student import StudentProfile
+    from app.models.user import User
+
+    with SessionLocal() as db:
+        user = db.scalar(select(User).where(User.email == student["email"]))
+        profile = db.scalar(select(StudentProfile).where(StudentProfile.user_id == user.id))
+        assert profile is not None
+        db.delete(profile)
+        db.commit()
+
+    response = client.get("/api/student/dashboard", headers=student["headers"])
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "career": None,
+        "readiness": None,
+        "strengths": [],
+        "gaps": [],
+        "learn_first": None,
+        "learning_path": [],
+        "resources": [],
+        "evidence": {"count": 0, "by_source": []},
+        "assessments": [],
+        "progress": {},
+    }

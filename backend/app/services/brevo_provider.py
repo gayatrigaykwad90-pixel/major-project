@@ -23,7 +23,6 @@ from app.config import settings
 from app.services.mail_provider import (
     MailDeliveryError,
     MailMessage,
-    MailProvider,
     PermanentMailError,
     TransientMailError,
     register_mail_provider,

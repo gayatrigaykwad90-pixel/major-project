@@ -59,7 +59,7 @@ def test_alembic_takes_url_from_app_settings() -> None:
     """Alembic's effective URL must be sourced from the same settings object."""
     source = _read(BACKEND_DIR / "alembic" / "env.py")
     assert "from app.config import settings" in source
-    assert 'config.set_main_option("sqlalchemy.url", settings.database_url)' in source
+    assert 'config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))' in source
 
 
 def test_dev_compose_backend_reads_root_env_without_hardcoded_url() -> None:

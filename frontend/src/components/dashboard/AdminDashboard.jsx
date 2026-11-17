@@ -28,6 +28,7 @@ export default function AdminDashboard({ data, greeting, apiState = "online" }) 
   const [teacherActionId, setTeacherActionId] = useState(null);
   const [teacherError, setTeacherError] = useState("");
   const [teacherNotice, setTeacherNotice] = useState("");
+  const [teacherFilter, setTeacherFilter] = useState("all");
 
   const isLoading = data == null && apiState !== "offline";
   const isUnavailable = data == null && apiState === "offline";
@@ -393,11 +394,25 @@ export default function AdminDashboard({ data, greeting, apiState = "online" }) 
             </button>
           </div>
           <p className="section-intro">Review teacher registrations and manage approved accounts. Approval and verification are both required before teacher features are available.</p>
+          <div className="admin-teacher-toolbar" role="group" aria-label="Filter teacher accounts">
+            {["all", "pending", "approved"].map((value) => (
+              <button
+                key={value}
+                type="button"
+                className={teacherFilter === value ? "chip is-active" : "chip"}
+                onClick={() => setTeacherFilter(value)}
+                aria-pressed={teacherFilter === value}
+              >
+                {value.charAt(0).toUpperCase() + value.slice(1)}
+              </button>
+            ))}
+          </div>
           {teacherError && <p className="error" role="alert">{teacherError}</p>}
           {teacherNotice && <p className="success" role="status">{teacherNotice}</p>}
           {teachersLoading && <p className="admin-empty-state" role="status">Loading teacher accounts…</p>}
           {!teachersLoading && !teacherError && teachersLoaded && (
             <>
+              {teacherFilter !== "approved" && (
               <section className="admin-teacher-group" aria-labelledby="pending-teachers-title">
                 <div className="admin-section-heading">
                   <h3 id="pending-teachers-title">Pending registrations</h3>
@@ -425,7 +440,9 @@ export default function AdminDashboard({ data, greeting, apiState = "online" }) 
                   </div>
                 ) : <p className="admin-empty-state">No pending teacher registrations.</p>}
               </section>
+              )}
 
+              {teacherFilter !== "pending" && (
               <section className="admin-teacher-group" aria-labelledby="approved-teachers-title">
                 <div className="admin-section-heading">
                   <h3 id="approved-teachers-title">Approved teachers</h3>
@@ -453,6 +470,7 @@ export default function AdminDashboard({ data, greeting, apiState = "online" }) 
                   </div>
                 ) : <p className="admin-empty-state">No approved teachers.</p>}
               </section>
+              )}
             </>
           )}
           {!teachersLoading && !teacherError && !teachersLoaded && (

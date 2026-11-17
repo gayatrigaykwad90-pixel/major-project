@@ -42,3 +42,6 @@ Thumbs.db
 frontend/src/__smoke_entry.jsx
 
 node_modules/
+
+# Local dependency symlink used for testing
+/frontend/node_modules
