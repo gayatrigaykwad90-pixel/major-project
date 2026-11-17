@@ -428,6 +428,36 @@
   gap: var(--sp-2);
 }
 
+.admin-teacher-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+
+.admin-search {
+  display: flex;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.admin-search input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.admin-search input:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
 @media (max-width: 1100px) {
   .admin-stat-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -2274,8 +2274,9 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
   padding: var(--sp-8) var(--sp-7);
   background: var(--navy);
 }
-.auth-aside-brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; }
-.auth-aside-brand .brand-mark { background: transparent; border: 1px solid rgba(255, 255, 255, .25); }
+.auth-aside-brand { display: inline-flex; align-items: center; gap: var(--sp-2); color: #fff; text-decoration: none; background: #132238; border: 1px solid rgba(255, 255, 255, 0.08); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); }
+.auth-aside-brand .brand-mark { background: #0f766e; color: #ffffff; font-weight: 700; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); white-space: nowrap; font-size: var(--fs-base); }
+.auth-aside-brand .brand-name { color: #ffffff; font-size: var(--fs-base); font-weight: 400; }
 .auth-aside-quote { color: rgba(255, 255, 255, .9); font-size: var(--fs-xl); font-weight: 400; line-height: 1.5; margin: 0 0 var(--sp-4); }
 .auth-aside-foot { color: rgba(255, 255, 255, .3); font-size: var(--fs-sm); margin-top: var(--sp-4); text-align: left; padding-left: var(--sp-7); }
 .auth-form-pane { display: grid; place-items: center; padding: var(--sp-7) var(--sp-5); }
@@ -2607,3 +2608,164 @@ button.chip { border: 0; font-family: var(--font-body); cursor: pointer; }
 
 .role-option b { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--ink); }
 .role-option span { color: var(--muted); font-size: var(--fs-base); }
+
+/* --- Top navigation user details --- */
+.topnav-user-meta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+}
+
+.topnav-user-role {
+  color: var(--muted-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.topnav-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.topnav-logout:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+/* --- Student profile --- */
+.profile-shell {
+  display: grid;
+  gap: var(--sp-5);
+}
+
+.profile-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.profile-hero-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.profile-hero-meta h2 {
+  margin: 0;
+  font-size: clamp(22px, 2vw, 28px);
+}
+
+.profile-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.profile-avatar {
+  width: 54px;
+  height: 54px;
+  font-size: var(--fs-md);
+}
+
+.profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: var(--sp-5);
+}
+
+.profile-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  margin-top: var(--sp-4);
+}
+
+.profile-card-grid > div {
+  display: grid;
+  gap: 6px;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.field-label {
+  color: var(--muted-2);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.profile-card-grid strong {
+  font-size: var(--fs-md);
+}
+
+.completion-wrapper {
+  margin-top: var(--sp-5);
+}
+
+.profile-status-list {
+  display: grid;
+  gap: var(--sp-3);
+  margin: var(--sp-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-status-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.profile-status-list li.is-complete {
+  border-color: rgba(62, 171, 136, .3);
+  background: var(--sage-soft);
+  color: var(--teal-dark);
+}
+
+.profile-status-list li.is-incomplete {
+  color: var(--muted);
+}
+
+.profile-form-card .form-grid {
+  margin-top: var(--sp-4);
+}
+
+@media (max-width: 768px) {
+  .profile-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .topnav-user-role {
+    display: none;
+  }
+
+  .topnav-logout {
+    padding-inline: 9px;
+  }
+
+  .profile-card-grid {
+    grid-template-columns: 1fr;
+  }
+}

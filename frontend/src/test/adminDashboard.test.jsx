@@ -88,6 +88,26 @@ describe("admin teacher account management", () => {
     await waitFor(() => expect(api.suspendTeacher).toHaveBeenCalledWith(22));
   });
 
+  it("filters teacher accounts by pending, approved, and all", async () => {
+    render(<AdminDashboard data={{}} greeting="Hello" />);
+    fireEvent.click(screen.getByRole("button", { name: "Teacher Accounts" }));
+
+    expect(await screen.findByText("new@university.example")).toBeInTheDocument();
+    expect(screen.getByText("approved@university.example")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pending" }));
+    expect(screen.getByText("new@university.example")).toBeInTheDocument();
+    expect(screen.queryByText("approved@university.example")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Approved" }));
+    expect(screen.queryByText("new@university.example")).not.toBeInTheDocument();
+    expect(screen.getByText("approved@university.example")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    expect(screen.getByText("new@university.example")).toBeInTheDocument();
+    expect(screen.getByText("approved@university.example")).toBeInTheDocument();
+  });
+
   it("reports teacher-account loading failures", async () => {
     api.getPendingTeachers.mockRejectedValue(new Error("Admin access required"));
     render(<AdminDashboard data={{}} greeting="Hello" />);

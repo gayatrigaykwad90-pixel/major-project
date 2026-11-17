@@ -106,6 +106,41 @@ def _normalize_default(value: object | None) -> str | None:
     return normalized
 
 
+def _is_owned_postgresql_sequence_default(
+    bind,
+    table: str,
+    column: str,
+    default: object | None,
+) -> bool:
+    if default is None:
+        return False
+    match = re.fullmatch(r"\s*nextval\('((?:[^']|'')*)'::regclass\)\s*", str(default), re.IGNORECASE)
+    if match is None:
+        return False
+
+    sequence_name = match.group(1).replace("''", "'")
+    owned_sequence_matches = bind.execute(
+        sa.text(
+            """
+            SELECT sequence_name IS NOT NULL
+                   AND to_regclass(:default_sequence) = to_regclass(sequence_name)
+            FROM (
+                SELECT pg_get_serial_sequence(
+                    format('%I.%I', current_schema(), :table_name),
+                    :column_name
+                ) AS sequence_name
+            ) AS owned
+            """
+        ),
+        {
+            "default_sequence": sequence_name,
+            "table_name": table,
+            "column_name": column,
+        },
+    ).scalar_one()
+    return bool(owned_sequence_matches)
+
+
 def _assert_column(table: str, expected: sa.Column, actual: dict) -> None:
     actual_type = actual["type"]
     expected_type = expected.type
@@ -135,10 +170,27 @@ def _assert_column(table: str, expected: sa.Column, actual: dict) -> None:
     expected_default = _normalize_default(expected.server_default.arg) if expected.server_default else None
     actual_default = _normalize_default(actual.get("default"))
     if expected_default != actual_default:
-        raise RuntimeError(
-            f"Incompatible schema: {table}.{expected.name} default={actual_default!r}; "
-            f"expected {expected_default!r}."
+        bind = op.get_bind()
+        is_integer_auto_increment_primary_key = (
+            expected.primary_key
+            and isinstance(expected_type, sa.Integer)
+            and expected.autoincrement is not False
         )
+        if not (
+            bind.dialect.name == "postgresql"
+            and expected_default is None
+            and is_integer_auto_increment_primary_key
+            and _is_owned_postgresql_sequence_default(
+                bind,
+                table,
+                expected.name,
+                actual.get("default"),
+            )
+        ):
+            raise RuntimeError(
+                f"Incompatible schema: {table}.{expected.name} default={actual_default!r}; "
+                f"expected {expected_default!r}."
+            )
 
 
 def _assert_table(table: sa.Table) -> None:

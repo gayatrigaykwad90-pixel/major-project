@@ -114,6 +114,54 @@ describe("persisted student onboarding and role routing", () => {
   });
 });
 
+describe("student profile page", () => {
+  it("shows a dedicated profile and saves profile edits with the existing API", async () => {
+    const profile = {
+      id: 12,
+      user_id: 4,
+      university: "Northwestern University",
+      degree: "Computer Science",
+      graduation_year: 2028,
+      has_education: true,
+      has_project: false,
+      has_skills: true,
+      has_target_career: true,
+      target_career_id: 9,
+      onboarding_complete: true,
+      profile_completion_pct: 80,
+    };
+    seedSignedIn("student", profile, "/dashboard/student");
+    render(<App />);
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Profile" }))[0]);
+    expect(await screen.findByText("Student profile")).toBeInTheDocument();
+    expect(screen.getByText("Northwestern University")).toBeInTheDocument();
+    expect(screen.getByText("Computer Science")).toBeInTheDocument();
+    expect(screen.getByText("80%")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Institution / university"), { target: { value: "City College" } });
+    fireEvent.change(screen.getByLabelText("Department / course"), { target: { value: "Data Science" } });
+    fireEvent.change(screen.getByLabelText("Academic year / graduation year"), { target: { value: "2029" } });
+    api.updateProfile.mockResolvedValue({ ...profile, university: "City College", degree: "Data Science", graduation_year: 2029, profile_completion_pct: 90 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(api.updateProfile).toHaveBeenCalledWith({ university: "City College", degree: "Data Science", graduation_year: 2029 }));
+    expect(await screen.findByText("Profile changes saved.")).toBeInTheDocument();
+  });
+
+  it("shows a clear log-out action that clears the session", async () => {
+    seedSignedIn("student", complete(), "/dashboard/student");
+    render(<App />);
+
+    expect(await screen.findByRole("button", { name: /log out/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /log out/i }));
+
+    await waitFor(() => expect(localStorage.getItem("edugraph.access_token")).toBeNull());
+    expect(window.location.hash).toContain("/");
+  });
+});
+
 describe("email verification interface", () => {
   it("registers without creating a local session and asks the student to verify", async () => {
     window.location.hash = "#/register?role=student";

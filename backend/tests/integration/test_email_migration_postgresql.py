@@ -270,6 +270,35 @@ def test_postgresql_upgrade_rejects_incomplete_existing_table(pg_migration_targe
         engine.dispose()
 
 
+def test_postgresql_upgrade_rejects_unowned_sequence_default(pg_migration_target):
+    _upgrade_to_0007_and_remove_0008_objects(pg_migration_target)
+    engine = sa.create_engine(pg_migration_target)
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql("CREATE SEQUENCE unrelated_email_token_id_seq")
+            connection.exec_driver_sql(
+                """
+                CREATE TABLE email_verification_tokens (
+                    id INTEGER PRIMARY KEY
+                        DEFAULT nextval('unrelated_email_token_id_seq'::regclass),
+                    user_id INTEGER NOT NULL
+                        REFERENCES users(id) ON DELETE CASCADE,
+                    token_hash VARCHAR(64) NOT NULL UNIQUE,
+                    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    consumed_at TIMESTAMP WITH TIME ZONE,
+                    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+                    CONSTRAINT ck_email_verification_tokens_hash_length
+                        CHECK (length(token_hash) = 64)
+                )
+                """
+            )
+    finally:
+        engine.dispose()
+
+    with pytest.raises(RuntimeError, match=r"email_verification_tokens\.id default"):
+        command.upgrade(_alembic_config(), "head")
+
+
 def test_postgresql_upgrade_rejects_same_name_hash_index(pg_migration_target):
     config = _alembic_config()
     command.upgrade(config, "0007_enrollment_requests")
