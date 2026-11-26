@@ -1,7 +1,10 @@
 """Add career_role_id to classrooms (compatibility migration)."""
 from typing import Sequence, Union
-from alembic import op
+
 import sqlalchemy as sa
+from sqlalchemy import inspect
+
+from alembic import op
 
 revision: str = "0874732da462"
 down_revision: Union[str, Sequence[str], None] = "0009_teacher_approval"
@@ -9,7 +12,6 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-from sqlalchemy import inspect
 def upgrade() -> None:
     bind = op.get_bind()
     inspector = inspect(bind)
@@ -19,19 +21,13 @@ def upgrade() -> None:
 
     if "career_role_id" in classrooms_cols:
         # Column exists — ensure index and foreign key exist
-        existing_indexes = {
-            idx["name"]: idx["column_names"]
-            for idx in inspector.get_indexes("classrooms")
-        }
-
-        # Create the index if missing
+        existing_indexes = inspector.get_indexes("classrooms")
         fk_index_name = op.f("ix_classrooms_career_role_id")
-        idx_name = None
-        for name, cols in existing_indexes.items():
-            if "career_role_id" in cols and name != "pk":
-                idx_name = name
-                break
-        if idx_name != fk_index_name:
+        has_career_role_index = any(
+            "career_role_id" in (index.get("column_names") or [])
+            for index in existing_indexes
+        )
+        if not has_career_role_index:
             op.create_index(fk_index_name, "classrooms", ["career_role_id"], unique=False)
 
         # Check the actual foreign key and create it only if missing
@@ -45,7 +41,7 @@ def upgrade() -> None:
             # Use SQLite-compatible batch alter table to create the FK
             with op.batch_alter_table("classrooms") as batch_op:
                 batch_op.create_foreign_key(
-                    "fk_classrooms_career_role_id", "classrooms", "career_roles",
+                    "fk_classrooms_career_role_id", "career_roles",
                     ["career_role_id"], ["id"]
                 )
     else:
@@ -54,7 +50,12 @@ def upgrade() -> None:
         with op.batch_alter_table("classrooms") as batch_op:
             batch_op.add_column(sa.Column("career_role_id", sa.Integer(), nullable=True))
             batch_op.create_index(batch_op.f("ix_classrooms_career_role_id"), ["career_role_id"], unique=False)
-            batch_op.create_foreign_key("fk_classrooms_career_role_id", "classrooms", "career_roles", ["career_role_id"], ["id"])
+            batch_op.create_foreign_key(
+                "fk_classrooms_career_role_id",
+                "career_roles",
+                ["career_role_id"],
+                ["id"],
+            )
 
 
 def downgrade() -> None:

@@ -547,7 +547,10 @@ function StudentProfile({ user, profile, targetCareer, onSave, onOpenOnboarding,
     }
   };
 
-  const completionPct = Math.min(100, Math.max(0, Number(profile?.profile_completion_pct ?? 0) || 0));
+  const completionPct = Math.min(
+    100,
+    Math.max(0, Number(profile?.profile_completion_pct ?? 0) || 0)
+  );
   const completionRows = [
     { label: "Education", complete: !!profile?.has_education },
     { label: "Projects", complete: !!profile?.has_project },

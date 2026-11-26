@@ -2,6 +2,17 @@
 
 This log records implementation choices for the end-to-end completion pass.
 
+## 2026-11-26
+
+- **Keep classroom teacher reassignment admin-only.** Placement admins can
+  reassign teachers on existing classrooms, but classroom creation and career
+  role configuration remain outside this workflow. Assignment targets must be
+  approved, active, email-verified teacher accounts.
+- **Keep career-scoped enrollment tied to the student's saved goal.** When a
+  student has selected a career goal, only classrooms configured for that
+  career role appear in the classroom catalog; a student without a saved goal
+  must select one before browsing classrooms.
+
 ## 2026-10-14
 
 - **Restore Neon PostgreSQL as the managed PostgreSQL system of record.** Cloud

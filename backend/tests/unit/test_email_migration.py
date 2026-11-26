@@ -21,6 +21,10 @@ migration_0008 = importlib.util.module_from_spec(_MIGRATION_SPEC)
 _MIGRATION_SPEC.loader.exec_module(migration_0008)
 
 
+def test_normalize_sql_removes_postgresql_length_type_casts():
+    assert migration_0008._normalize_sql("token_hash::varchar(64)") == "token_hash"
+
+
 def _alembic_config(database_url: str, monkeypatch) -> Config:
     config = Config(str(BACKEND_ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_ROOT / "alembic"))
