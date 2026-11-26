@@ -3,7 +3,7 @@
 ```text
 Student JWT  → own profile, evidence, recommendations
 Teacher JWT  → classrooms owned by teacher → student detail + notes
-Admin JWT    → GROUP BY career_id / classroom → aggregate analytics only
+Admin JWT    → aggregate analytics + classroom/eligible-teacher allocation data
 ```
 
 Every authenticated account can read its own identity from `GET /auth/me`;
@@ -17,9 +17,11 @@ suspension endpoints require the persisted `placement_admin` role. Public
 student registration remains student-only; there is no public administrator
 registration path.
 
-The admin path deliberately does not branch into student-detail data. Its SQL
+Admin analytics deliberately do not branch into student-detail data. Their SQL
 contract groups by career and returns only aggregate fields, such as student
-count, average readiness, and common missing-skill counts.
+count, average readiness, and common missing-skill counts. Separate classroom
+allocation endpoints expose classroom IDs/names and eligible teacher IDs and
+names so placement admins can reassign teachers; they return no student data.
 
 Teacher detail is allowed only after a classroom ownership check:
 
@@ -29,8 +31,8 @@ JOIN classrooms c ON c.id = sp.classroom_id
 WHERE sp.id = :student_id AND c.teacher_user_id = :current_user_id
 ```
 
-Admin queries must not include `student_id`, `users.full_name`, or individual
-score/evidence columns in their select list or response model.
+Admin analytics queries must not include `student_id`, `users.full_name`, or
+individual score/evidence columns in their select list or response model.
 
 ## Small-cohort suppression
 

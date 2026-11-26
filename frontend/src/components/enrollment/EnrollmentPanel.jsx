@@ -24,7 +24,6 @@ export default function EnrollmentPanel({ mode }) {
   }
   return <section className="panel" aria-labelledby="enrollment-title">
     <h2 id="enrollment-title">{student ? "Classroom catalog" : "Enrollment requests"}</h2>
-    {student && <p className="muted">Catalog is unfiltered; classrooms are not linked to careers in the current data model.</p>}
     {notice && <p className="success-text" role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error} <button className="secondary" onClick={refresh}>Retry</button></p>}
     {loading ? <p role="status">Loading…</p> : rows.length ? <div className="list">{rows.map(row => <article className="list-row" key={student ? row.classroom_id : row.request_id}>
@@ -33,5 +32,6 @@ export default function EnrollmentPanel({ mode }) {
       {student ? row.status == null && <button className="primary" disabled={busy === row.classroom_id} onClick={() => act(row, true)}>{busy === row.classroom_id ? "Sending…" : "Request enrollment"}</button>
         : row.status === "pending" && <><button className="primary" disabled={busy === row.request_id} onClick={() => act(row, true)}>Approve</button><button className="secondary" disabled={busy === row.request_id} onClick={() => act(row, false)}>Reject</button></>}
     </article>)}</div> : <p className="empty">{student ? "No classrooms are currently available." : "No pending enrollment requests."}</p>}
+    {student && rows.length === 0 && <p className="muted">Set a career goal in your profile or check back when matching classrooms are available.</p>}
   </section>;
 }

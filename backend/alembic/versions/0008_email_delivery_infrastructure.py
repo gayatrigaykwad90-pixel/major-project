@@ -91,6 +91,9 @@ def _outbox_table() -> sa.Table:
 
 def _normalize_sql(value: object) -> str:
     result = re.sub(r"[\s\"`\[\]]+", "", str(value).lower())
+    # Remove PostgreSQL ::text and ::type casts so CHECK constraint predicates
+    # compare equally regardless of whether the dialect adds an explicit cast.
+    result = re.sub(r"::[a-z_][a-z_0-9]*(?:\(\d+\))?", "", result)
     while len(result) > 1 and result[0] == "(" and result[-1] == ")":
         result = result[1:-1]
     return result
@@ -101,6 +104,9 @@ def _normalize_default(value: object | None) -> str | None:
         return None
     normalized = re.sub(r"::[a-z_][a-z_0-9]*(?:\(\d+\))?", "", _normalize_sql(value))
     normalized = normalized.strip("'")
+    # Strip PostgreSQL nextval() patterns for serial/auto-increment primary keys
+    # These are handled separately by checking sequence ownership
+    normalized = re.sub(r"nextval\('\\?[a-z_][a-z_0-9_\-.]*'\)", "", normalized)
     if normalized in {"now()", "current_timestamp"}:
         return "current_timestamp"
     return normalized

@@ -15,6 +15,7 @@ import {
   suspendTeacher,
 } from "../../services/teacherAdminApi";
 import "./AdminDashboard.css";
+import ClassroomManagement from "../admin/ClassroomManagement";
 
 export default function AdminDashboard({ data, greeting, apiState = "online" }) {
   const d = data || {};
@@ -355,6 +356,7 @@ export default function AdminDashboard({ data, greeting, apiState = "online" }) 
           </div>
         </section>
       )}
+      {section === "classrooms" && <ClassroomManagement />}
 
       {section === "administration" && (
         <section className="panel admin-section-panel">
