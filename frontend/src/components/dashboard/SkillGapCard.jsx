@@ -1,4 +1,4 @@
-import { priorityOf, priorityTone } from "../../utils/formatters";
+import { priorityOf, priorityTone, isMet } from "../../utils/formatters";
 
 /**
  * One row per top gap (design: dot + skill name + priority badge + action).
@@ -12,7 +12,9 @@ export default function SkillGapCard({ gap, actionLabel = "See resources →", o
       <div className="gap-card-body">
         <div className="gap-card-head">
           <h3>{gap.skill_name}</h3>
-          <span className={`badge tone-${tone}`}>{priorityOf(gap.bucket)}</span>
+          <span className={`badge tone-${tone}`}>
+  {isMet(gap.proficiency, gap.target_proficiency) ? "Met" : gap.bucket === "strong" ? "Near target" : priorityOf(gap.bucket)}
+</span>
         </div>
         <p>{gap.reason || `Required at ${Math.round((gap.target_proficiency || 0) * 100)}% — you are at ${Math.round((gap.proficiency || 0) * 100)}%.`}</p>
       </div>

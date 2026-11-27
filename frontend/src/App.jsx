@@ -885,8 +885,13 @@ function App() {
      that always loads on sign-in so the dashboard works before a visit to the
      Skill Gap page. */
   const gapItems = gaps.length ? gaps : (readiness?.gaps || []);
-  const openGaps = gapItems.filter(gap => gap.bucket !== "strong");
-  const metGaps = gapItems.filter(gap => gap.bucket === "strong");
+  const isMet = (prof, tgt) => {
+    const obs = Math.max(0, Math.min(1, Number(prof || 0)));
+    const tt = Math.max(0, Math.min(1, Number(tgt || 0)));
+    return tt === 0 ? true : obs >= tt;
+  };
+  const openGaps = gapItems.filter(gap => !isMet(gap.proficiency, gap.target_proficiency));
+  const metGaps = gapItems.filter(gap => isMet(gap.proficiency, gap.target_proficiency));
   const filteredGaps = gapFilter === "met" ? metGaps : gapFilter === "open" ? openGaps : gapItems;
   if (!token) return <LoggedOut route={route} onVerified={setMe} onFlow={setAuthFlow} />;
   /* A submit in flight owns the auth screen: the token it just stored must not
