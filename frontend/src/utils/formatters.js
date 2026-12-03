@@ -14,6 +14,15 @@ export const priorityTone = bucket => ({ missing: "critical", weak: "high", mode
 
 export const barTone = bucket => ({ missing: "low", weak: "warn", moderate: "teal", strong: "good" }[bucket] || "teal");
 
+/* Returns true when observed proficiency (0–1) meets or exceeds the career
+   target (0–1). Used so the UI never labels a skill "Met" when it is below
+   target, while still respecting the backend bucket classification for priority. */
+export const isMet = (proficiency, target) => {
+  const obs = Math.max(0, Math.min(1, Number(proficiency || 0)));
+  const t = Math.max(0, Math.min(1, Number(target || 0)));
+  return t === 0 ? true : obs >= t;
+};
+
 /* Mirror of backend/app/algorithms/readiness.py so the frontend can score any
    career's gap list (used by the career browser) without extra endpoints. */
 export function readinessFromGaps(gaps = []) {

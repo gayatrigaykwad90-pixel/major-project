@@ -101,10 +101,11 @@ def student_dashboard(db: Session, user_id: int) -> dict:
 def teacher_dashboard(db: Session, teacher_id: int) -> dict:
     """Aggregate classroom signals, with every learner query constrained to this teacher."""
     classrooms = db.execute(
-        select(Classroom.id, Classroom.name, func.count(StudentProfile.id))
+        select(Classroom.id, Classroom.name, func.count(StudentProfile.id), CareerRole.name)
         .outerjoin(StudentProfile, StudentProfile.classroom_id == Classroom.id)
+        .outerjoin(CareerRole, CareerRole.id == Classroom.career_role_id)
         .where(Classroom.teacher_user_id == teacher_id)
-        .group_by(Classroom.id, Classroom.name)
+        .group_by(Classroom.id, Classroom.name, CareerRole.name)
         .order_by(Classroom.name)
     ).all()
     classroom_ids = [row[0] for row in classrooms]
@@ -186,8 +187,13 @@ def teacher_dashboard(db: Session, teacher_id: int) -> dict:
     ).one()
     return {
         "classrooms": [
-            {"classroom_id": room_id, "name": name, "student_count": count}
-            for room_id, name, count in classrooms
+            {
+                "classroom_id": room_id,
+                "name": name,
+                "student_count": count,
+                "career_role": career_role,
+            }
+            for room_id, name, count, career_role in classrooms
         ],
         "student_count": len(profiles),
         "average_readiness": round(

@@ -122,16 +122,50 @@ def list_student_requests(db, student_id: int) -> list[dict]:
 
 
 def list_classrooms(db, student_id: int) -> list[dict]:
-    """Real classroom catalog; career relevance is not modeled, so expose all."""
+    """Return classrooms matching the student's saved career goal, if any."""
     profile = db.get(StudentProfile, student_id)
-    rows = db.execute(select(Classroom, User.full_name).join(
-        User, User.id == Classroom.teacher_user_id).order_by(Classroom.name)).all()
-    requests = {row.classroom_id: row for row in db.scalars(select(EnrollmentRequest).where(
-        EnrollmentRequest.student_id == student_id))}
-    return [{"classroom_id": room.id, "name": room.name, "teacher_name": teacher,
-             "status": requests[room.id].status if room.id in requests else None,
-             "is_current": bool(profile and profile.classroom_id == room.id)}
-            for room, teacher in rows]
+    if profile is None:
+        return []
+
+    target_career_id = profile.target_career_id
+
+    if target_career_id is None:
+        # No career goal set — return empty list so the frontend can ask the student
+        # to set one in their profile.
+        return []
+
+    # Filter classrooms to those matching the student's target career role.
+    rows = db.execute(
+        select(Classroom, User.full_name).join(
+            User, User.id == Classroom.teacher_user_id
+        ).where(Classroom.career_role_id == target_career_id).order_by(Classroom.name)
+    ).all()
+
+    # Build a lookup of the student's existing enrollment requests for these classrooms.
+    classroom_ids = [room.id for room, _ in rows]
+    requests: dict[int, str] = {}
+    if classroom_ids:
+        student_requests = db.scalars(
+            select(EnrollmentRequest).where(
+                EnrollmentRequest.student_id == student_id,
+                EnrollmentRequest.classroom_id.in_(classroom_ids),
+            )
+        ).all()
+        requests = {req.classroom_id: req.status for req in student_requests}
+
+    return [
+        {
+            "classroom_id": room.id,
+            "name": room.name,
+            "teacher_name": teacher,
+            "status": requests.get(room.id),  # type: ignore[return-value]
+            "is_current": profile.classroom_id == room.id,
+            # Student's saved career goal ID — used by the frontend to distinguish
+            # "no goal saved" from "no matching classrooms".
+            "target_career_id": target_career_id,
+        }
+        for room, teacher in rows
+    ]
 
 
 def count_pending_requests(db) -> int:

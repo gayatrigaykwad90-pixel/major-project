@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import not_found
+from app.models.career import CareerRole
 from app.models.classroom import Classroom
 from app.models.skill import Skill
 from app.models.student import StudentProfile
@@ -23,12 +24,14 @@ def _owned_student(db: Session, teacher_id: int, student_id: int) -> StudentProf
 
 def list_classrooms(db: Session, teacher_id: int) -> list[dict]:
     """Classrooms owned by this teacher, with roster sizes — never another teacher's rows."""
-    rows = db.execute(select(Classroom, func.count(StudentProfile.id))
+    rows = db.execute(select(Classroom, func.count(StudentProfile.id), CareerRole.name)
                       .outerjoin(StudentProfile, StudentProfile.classroom_id == Classroom.id)
+                      .outerjoin(CareerRole, CareerRole.id == Classroom.career_role_id)
                       .where(Classroom.teacher_user_id == teacher_id)
-                      .group_by(Classroom.id).order_by(Classroom.name)).all()
-    return [{"classroom_id": classroom.id, "name": classroom.name, "student_count": count}
-            for classroom, count in rows]
+                      .group_by(Classroom.id, CareerRole.name).order_by(Classroom.name)).all()
+    return [{"classroom_id": classroom.id, "name": classroom.name, "student_count": count,
+             "career_role": career_role}
+            for classroom, count, career_role in rows]
 
 
 def list_students(db: Session, teacher_id: int) -> list[dict]:

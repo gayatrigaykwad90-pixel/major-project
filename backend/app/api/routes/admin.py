@@ -172,3 +172,107 @@ def classroom_analytics(
         {"classroom_id": classroom_id, "name": name, "student_count": count}
         for classroom_id, name, count in rows
     ]
+
+
+@router.get("/classrooms-with-careers", response_model=dict)
+def classrooms_with_careers(
+    db: Session = Depends(get_db), _admin: User = Depends(require_role("placement_admin"))
+):
+    """View all classrooms with their assigned career roles and teachers."""
+    classrooms = db.execute(
+        select(Classroom, CareerRole.name, User.full_name)
+        .outerjoin(CareerRole, Classroom.career_role_id == CareerRole.id)
+        .outerjoin(User, Classroom.teacher_user_id == User.id)
+        .order_by(Classroom.name)
+    ).all()
+
+    result = []
+    for classroom, career_name, teacher_name in classrooms:
+        result.append({
+            "classroom_id": classroom.id,
+            "classroom_name": classroom.name,
+            "career_role": career_name,
+            "teacher_id": classroom.teacher_user_id,
+            "teacher_name": teacher_name,
+        })
+
+    return {"classrooms": result}
+
+
+@router.get("/available-teachers", response_model=list[dict])
+def available_teachers(
+    db: Session = Depends(get_db), _admin: User = Depends(require_role("placement_admin"))
+):
+    """View approved, active teachers with verified email who can be assigned."""
+    teachers = db.scalars(
+        select(User)
+        .where(
+            User.role == "teacher",
+            User.approval_status == "approved",
+            User.is_active.is_(True),
+            User.email_verified_at.is_not(None),
+        )
+        .order_by(User.full_name)
+    ).all()
+
+    result = []
+    for teacher in teachers:
+        result.append({
+            "id": teacher.id,
+            "email": teacher.email,
+            "full_name": teacher.full_name,
+            "is_active": teacher.is_active,
+        })
+
+    return result
+
+
+@router.post("/classrooms/{classroom_id}/assign-teacher/{teacher_id}")
+def assign_teacher_to_classroom(
+    classroom_id: int,
+    teacher_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_role("placement_admin")),
+):
+    """Assign a teacher to a classroom. Only placement admins can do this."""
+    # Verify classroom exists
+    classroom = db.get(Classroom, classroom_id)
+    if classroom is None:
+        from app.core.exceptions import not_found
+        raise not_found("Classroom")
+
+    # Verify teacher exists and is eligible
+    teacher = db.get(User, teacher_id)
+    if teacher is None:
+        from app.core.exceptions import not_found
+        raise not_found("Teacher")
+
+    if teacher.role != "teacher":
+        from app.core.exceptions import forbidden
+        raise forbidden("User is not a teacher")
+
+    if teacher.approval_status != "approved":
+        from app.core.exceptions import forbidden
+        raise forbidden("Teacher account is not approved")
+
+    if not teacher.is_active:
+        from app.core.exceptions import forbidden
+        raise forbidden("Teacher account is inactive")
+
+    if teacher.email_verified_at is None:
+        from app.core.exceptions import forbidden
+        raise forbidden("Teacher email not verified")
+
+    # Classroom allocations are editable by placement admins.
+    classroom.teacher_user_id = teacher_id
+    db.add(classroom)
+    db.commit()
+    db.refresh(classroom)
+
+    return {
+        "message": "Teacher assignment updated successfully",
+        "classroom_id": classroom.id,
+        "classroom_name": classroom.name,
+        "assigned_teacher_id": teacher.id,
+        "assigned_teacher_name": teacher.full_name,
+    }

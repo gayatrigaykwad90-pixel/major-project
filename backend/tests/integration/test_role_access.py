@@ -133,7 +133,12 @@ def test_teacher_classrooms_and_roster_are_scoped_to_owner(client, teacher, stud
         room_id, profile_id = room.id, profile.id
 
     rooms = client.get("/api/teacher/classrooms", headers=teacher["headers"]).json()
-    assert rooms == [{"classroom_id": room_id, "name": "Class 10-A", "student_count": 1}]
+    assert rooms == [{
+        "classroom_id": room_id,
+        "name": "Class 10-A",
+        "student_count": 1,
+        "career_role": None,
+    }]
     dashboard = client.get("/api/teacher/dashboard", headers=teacher["headers"])
     assert dashboard.status_code == 200
     assert dashboard.json()["classrooms"] == rooms

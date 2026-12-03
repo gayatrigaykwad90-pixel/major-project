@@ -45,7 +45,7 @@ The endpoint table below is maintained alongside the FastAPI route dependencies.
 | --- | --- |
 | `student` | Student-scoped endpoints (profile, documents, skills, graph, analysis, progress, curriculum, AI Coach). Every record is joined to the caller's own profile — other students' data is never returned. |
 | `teacher` | `/api/teacher/*`. Students are reachable only through classrooms owned by the authenticated teacher. |
-| `placement_admin` | `/api/admin/analytics/*`. Career-grouped aggregates only — no student IDs, names, individual readiness scores, notes, or raw skill records. |
+| `placement_admin` | `/api/admin/analytics/*`. Analytics are aggregate-only; classroom allocation endpoints expose classroom details and eligible teacher details, never student records. |
 | *(any role)* | `GET /api/auth/me`, `GET /api/careers*`, `GET /api/graph/skills` |
 
 Role-protected routes re-authorize **every request** against the role
@@ -99,6 +99,9 @@ or the required role. Request/response columns name the Pydantic schema
 | --- | --- | --- | --- | --- |
 | `GET /api/admin/analytics/careers` | placement_admin | `-` | `-` | 200 |
 | `GET /api/admin/analytics/classrooms` | placement_admin | `-` | `-` | 200 |
+| `GET /api/admin/analytics/classrooms-with-careers` | placement_admin | `-` | `{classrooms: list[{classroom_id, classroom_name, career_role, teacher_id, teacher_name}]}` | 200 |
+| `GET /api/admin/analytics/available-teachers` | placement_admin | `-` | `list[{id, email, full_name, is_active}]` | 200 |
+| `POST /api/admin/analytics/classrooms/{classroom_id}/assign-teacher/{teacher_id}` | placement_admin | `-` | `dict` | 200 |
 | `GET /api/admin/analytics/overview` | placement_admin | `-` | `-` | 200 |
 | `GET /api/admin/teachers/approved` | placement_admin | `-` | `list[TeacherAccountResponse]` | 200 |
 | `GET /api/admin/teachers/pending` | placement_admin | `-` | `list[TeacherAccountResponse]` | 200 |
@@ -251,11 +254,13 @@ or the required role. Request/response columns name the Pydantic schema
   `GET /api/teacher/assessments/{id}/attempts/{attempt_id}/events` and
   may record an auditable override (automated score preserved) via
   `POST .../override`.
-- **Admin** — all admin endpoints require `placement_admin` and must use
+- **Admin** — all admin endpoints require `placement_admin`. Analytics use
   career-grouped aggregate queries: per-career target-student counts,
   average readiness and common missing skills (`/careers`); institution
   totals and career-field distribution (`/overview`); class names with
-  student counts only (`/classrooms`) — no student or user identifiers.
+  student counts only (`/classrooms`) — no student identifiers or individual
+  records. Classroom allocation endpoints expose classroom and eligible
+  teacher details but do not return student data.
 
 ## Examples
 
